@@ -1,0 +1,126 @@
+# Progress
+
+> Each member edits **only their own role section** (Section 4). Sections 1–3 are updated at the end of each phase by the member who closes the phase, through a pull request.
+
+**Final submission and presentation date:** TBD
+
+---
+
+## 1. Phase Status
+
+| Phase | Scope | Owner(s) | Status | Closed on |
+|---|---|---|---|---|
+| 0 | Repository skeleton, interface contract, mock tools | All (skeleton built by A) | In review | |
+| 1 | Walking skeleton (end-to-end data flow) | All | Not started | |
+| 2 | Tank model, twin prediction, hysteresis control | A, B | Not started | |
+| 3 | Fault injection and detection | A, B | Not started | |
+| 4 | Network degradation (delay, loss) | A, C | Not started | |
+| 5 | Experiments, metrics, plots | C (lead), all | Not started | |
+| 6 | Report, presentation, demo | All | Not started | |
+
+### Phase 0 – Definition of Done
+- [x] Repository structure created
+- [x] `CONTRACT.md` v0.1 drafted
+- [ ] `CONTRACT.md` approved by A, B and C
+- [x] `config/tank_params.yaml` drafted
+- [x] Docker Compose runs Mosquitto (healthy)
+- [x] `samples/` and `tools/mock_publisher.py` validated against the contract
+- [x] `PROGRESS.md` and `DECISIONS.md` created
+- [ ] Skeleton merged into `main` through a reviewed pull request
+
+---
+
+## 2. Requirement Traceability
+
+Status values: `Not started` · `In progress` · `Done`. Evidence is a file, commit, pull request or figure.
+
+### 2.1 Proposal commitments
+
+| ID | Commitment | Status | Evidence |
+|---|---|---|---|
+| P1 | End-to-end pipeline: sensing (simulated), connectivity (MQTT), processing (twin, control), visualization/actuation (dashboard, virtual pump) | In progress | `docker-compose.yml`, `CONTRACT.md` |
+| P2 | Containerized, reproducible deployment with Docker Compose | In progress | `docker-compose.yml` |
+| P3 | Tank Simulator Service publishing telemetry every second | Not started | |
+| P4 | Digital Twin Service comparing its model with incoming readings | Not started | |
+| P5 | Control Service with hysteresis-based feedback control | Not started | |
+| P6 | Fault Injection Service: leak, stuck sensor, pump failure, delay, packet loss | Not started | |
+| P7 | InfluxDB storage of telemetry, twin state and alerts | Not started | |
+| P8 | Node-RED dashboard: level, pump state, twin deviation, alerts | Not started | |
+| P9 | Automatic detection of leak, stuck sensor and pump failure | Not started | |
+| P10 | Experiments under normal and degraded network conditions | Not started | |
+| P11 | Metric: state error between tank and twin | Not started | |
+| P12 | Metric: synchronization lag | Not started | |
+| P13 | Metric: threshold violations (overflow, dry-run) | Not started | |
+| P14 | Metric: fault detection time and false alarm rate | Not started | |
+| P15 | Final report: architecture, tech stack, design justification, result graphs, limitations | Not started | |
+| P16 | Source code and live demo | Not started | |
+
+### 2.2 Instructor requirements (practical implementation)
+
+| ID | Requirement | Status | Evidence |
+|---|---|---|---|
+| R1 | Working prototype demonstrating the end-to-end IoT pipeline | Not started | |
+| R2 | System architecture, technology stack and justified design decisions | In progress | `README.md`, `DECISIONS.md` |
+| R3 | Evaluation criteria and experimental results | Not started | |
+| R4 | Originality: no copied or cloned code | In progress | All code written by the team |
+
+### 2.3 Rubric
+
+| Criterion | Points | Status | Evidence |
+|---|---|---|---|
+| Problem Definition and Objectives | 10 | Not started | |
+| Literature and Technical Background | 15 | Not started | `report/references.bib` |
+| System Design and Methodology | 20 | In progress | `CONTRACT.md`, `DECISIONS.md` |
+| Implementation or Reproduction | 25 | In progress | |
+| Experimental Evaluation | 15 | Not started | |
+| Originality and Technical Contribution | 10 | Not started | |
+| Final Presentation and Teamwork | 5 | In progress | Git history, this file |
+
+---
+
+## 3. Open Issues
+
+| # | Issue | Owner | Status |
+|---|---|---|---|
+| 1 | Approve `CONTRACT.md` v0.1 and resolve its open questions (Section 5) | A, B, C | Open |
+| 2 | Choose the network impairment method (`DECISIONS.md` D-008) | A, C | Open |
+| 3 | Decide the control input: measured level or twin estimate (`DECISIONS.md` D-009) | B | Open |
+| 4 | Set the final submission and presentation date | All | Open |
+
+---
+
+## 4. Role Sections
+
+### Role A – Simulation & Fault (Hatice Kılıçer)
+- **Current phase / step:** Phase 0 · Step 0.5
+- **Done:**
+  - Repository skeleton, `.gitattributes`, `.gitignore`, `README.md`
+  - `CONTRACT.md` v0.1 draft and `config/tank_params.yaml`
+  - Docker Compose with Mosquitto (healthcheck, configurable host port)
+  - `samples/` (8 files) and `tools/mock_publisher.py`
+  - `PROGRESS.md`, `DECISIONS.md`, pull request and issue templates
+- **Next:** Open the Phase 0 pull request; after merge, start Phase 1 simulator
+- **Blocked by:** Contract approval from B and C
+- **References added:** 0 / 3
+
+### Role B – Twin & Control (TBD)
+- **Current phase / step:** Phase 0 · reviewing `CONTRACT.md`
+- **Done:**
+- **Next:**
+- **Blocked by:**
+- **References added:** 0 / 3
+
+### Role C – Infrastructure, Data & Visualization (TBD)
+- **Current phase / step:** Phase 0 · reviewing `CONTRACT.md` and taking ownership of infrastructure files
+- **Done:**
+- **Next:**
+- **Blocked by:**
+- **References added:** 0 / 3
+
+---
+
+## 5. Integration Log
+
+| Date | Phase | Result | Notes |
+|---|---|---|---|
+| | | | |

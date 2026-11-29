@@ -10,7 +10,7 @@
 | Item | Rule |
 |---|---|
 | Transport | MQTT 3.1.1 over TCP |
-| Broker address | `mosquitto:1883` inside the Docker network, `localhost:1883` from the host |
+| Broker address | `mosquitto:1883` inside the Docker network. From the host: `localhost:<MQTT_PORT>`, where `MQTT_PORT` is set in each member's local `.env` (default `1883`). |
 | Payload format | JSON, UTF-8, one object per message. `NaN` and `Infinity` are not allowed. |
 | Field names | `snake_case` |
 | Units | SI units. The unit is part of the field name: `_m` (metres), `_m3s` (cubic metres per second), `_ms` (milliseconds), `_s` (seconds). |

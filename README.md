@@ -4,7 +4,7 @@
 
 Internet of Things course project · Practical Implementation track
 
-> **Status:** Phase 0 – Repository skeleton and interface contract (in progress)
+> **Status:** Phase 0 – Repository skeleton and interface contract (in review)
 
 ---
 
@@ -62,14 +62,52 @@ water-tank-digital-twin/
 
 ## Quick Start
 
-> Will be completed at the end of Phase 1.
+### Prerequisites
+- Docker Desktop (running) with Docker Compose v2
+- Python 3.11 or newer (only for local developer tools)
+- Git
 
+### Run the stack
 ```bash
 git clone https://github.com/haticeklcr/water-tank-digital-twin.git
 cd water-tank-digital-twin
 cp .env.example .env
 docker compose up -d
+docker compose ps
 ```
+The broker is ready when `wt-mosquitto` shows `(healthy)`. Further services are added in Phase 1.
+
+### Developer tools (mock data)
+Each member can develop against contract-compliant sample data without waiting for other services.
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\python.exe   |   macOS/Linux: .venv/bin/python
+.venv/bin/python -m pip install -r tools/requirements.txt
+.venv/bin/python tools/mock_publisher.py --validate
+.venv/bin/python tools/mock_publisher.py --file samples/telemetry.jsonl --loop
+```
+
+| Sample file | Topic |
+|---|---|
+| `samples/telemetry.jsonl` | `tank/telemetry` |
+| `samples/groundtruth.jsonl` | `tank/groundtruth` |
+| `samples/pump_command.jsonl` | `pump/command` |
+| `samples/twin_state.jsonl` | `twin/state` |
+| `samples/alerts.jsonl` | `alerts` |
+| `samples/faults_control.jsonl` | `faults/control` |
+| `samples/faults_events.jsonl` | `faults/events` |
+| `samples/network_config.jsonl` | `network/config` |
+
+Useful options: `--rate <msgs/s>`, `--count <n>`, `--loop`, `--keep-original` (do not replace `ts` and `seq`). The broker port is read from `MQTT_PORT` in `.env`.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `failed to connect to the docker API ... dockerDesktopLinuxEngine` | Docker Desktop is not running | Start Docker Desktop and wait until the engine status is *running* |
+| `ports are not available ... 0.0.0.0:1883 ... forbidden by its access permissions` (Windows) | Port 1883 falls inside a range reserved by Hyper-V/WSL (`netsh interface ipv4 show excludedportrange protocol=tcp`) | Set a free port in your local `.env`, e.g. `MQTT_PORT=11883`, then `docker compose down` and `docker compose up -d`. Only your machine is affected; containers still use `mosquitto:1883`. |
+| Docker uses too much disk space | Unused images and build cache | `docker system prune -f` and `docker builder prune -f` |
 
 ## Evaluation Metrics
 
