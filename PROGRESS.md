@@ -69,7 +69,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | Criterion | Points | Status | Evidence |
 |---|---|---|---|
 | Problem Definition and Objectives | 10 | Not started | |
-| Literature and Technical Background | 15 | Not started | `report/references.bib` |
+| Literature and Technical Background | 15 | In progress | `report/references.bib` |
 | System Design and Methodology | 20 | In progress | `CONTRACT.md`, `DECISIONS.md` |
 | Implementation or Reproduction | 25 | In progress | |
 | Experimental Evaluation | 15 | Not started | |
@@ -102,7 +102,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - Phase 0 pull request #1 approved by B and C and merged
 - **Next:** Phase 1 simulator (`feature/a-simulator`); literature references (`feature/a-references`)
 - **Blocked by:** None
-- **References added:** 0 / 3
+- **References added:** 5 / 3 (`report/references.bib`, `report/sections/related_work_A.md`)
 
 ### Role B – Twin & Control (Esma)
 - **Current phase / step:** Phase 0 · reviewing `CONTRACT.md`
