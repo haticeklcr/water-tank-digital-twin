@@ -1,6 +1,6 @@
 # Interface Contract
 
-> **Version:** 0.1 · **Status:** DRAFT – requires approval from all three members (A, B, C) before it is frozen.
+> **Version:** 0.1 · **Status:** APPROVED on 2026-11-29 (PR #1) – changes only through the change process below.
 > **Change process:** open a GitHub issue using the *Contract change* template → approval from A, B and C → update this file and the matching `samples/` files in the same pull request → bump the version.
 
 ---
@@ -38,16 +38,17 @@ Every payload contains these fields:
 
 | Topic | Publisher | Subscribers | QoS | Retained | Rate |
 |---|---|---|---|---|---|
-| `tank/telemetry` | simulator (via network impairment) | twin, control, influx_writer, dashboard | 0 | No | 1 Hz |
+| `tank/telemetry/raw` | simulator | network_impairment, influx_writer | 0 | No | 1 Hz |
+| `tank/telemetry` | network_impairment | twin, control, influx_writer, dashboard | 0 | No | 1 Hz |
 | `tank/groundtruth` | simulator | influx_writer | 1 | No | 1 Hz |
-| `pump/command` | control, dashboard | simulator, influx_writer, dashboard | 1 | No | On change |
+| `pump/command` | control, dashboard | simulator, twin, influx_writer, dashboard | 1 | No | On change |
 | `twin/state` | twin | influx_writer, dashboard | 0 | No | 1 Hz |
 | `alerts` | twin | influx_writer, dashboard | 1 | No | On event |
 | `faults/control` | fault_injection, dashboard | simulator | 1 | No | On event |
 | `faults/events` | simulator | influx_writer, dashboard | 1 | No | On event |
 | `network/config` | fault_injection, dashboard | network_impairment, influx_writer | 1 | Yes | On change |
 
-**Pending decision (see `DECISIONS.md`):** If the network impairment method is a separate relay service, the simulator publishes raw telemetry to `tank/telemetry/raw` and the relay republishes it to `tank/telemetry` after applying delay and loss. The payload is identical on both topics.
+**Network impairment (D-008):** The simulator publishes raw telemetry to `tank/telemetry/raw`. The `network_impairment` relay applies the delay and loss from `network/config` and republishes the unchanged payload to `tank/telemetry`. With `delay_ms = 0` and `loss_pct = 0` the relay forwards every message immediately. Comparing both topics gives the actual message loss.
 
 ---
 
@@ -185,27 +186,28 @@ Retained message holding the current impairment settings.
 
 | Service | Must | Must not |
 |---|---|---|
-| simulator | Publish `tank/telemetry` and `tank/groundtruth` in the same step with matching `seq`; publish `faults/events` when a fault takes effect | Read anything from the twin |
+| simulator | Publish `tank/telemetry/raw` and `tank/groundtruth` in the same step with matching `seq`; publish `faults/events` when a fault takes effect | Read anything from the twin |
 | twin | Use only `tank/telemetry`, known nominal parameters and `pump/command` | Subscribe to `tank/groundtruth` |
 | control | Decide using the hysteresis thresholds in `config/tank_params.yaml` | Subscribe to `tank/groundtruth` |
-| network_impairment | Apply only to `tank/telemetry` | Change payload content |
+| network_impairment | Relay `tank/telemetry/raw` to `tank/telemetry` and apply delay and loss only to this stream | Change payload content |
 | influx_writer | Store every topic in Section 2 | Modify or republish messages |
 
 ---
 
-## 5. Open Questions for Review
+## 5. Resolved Questions
 
-1. **Control input:** Should the control service use the measured level (`tank/telemetry`) or the twin's estimate (`twin/state`)? Proposal: measured level, so that faults affect control just as in a real system. *(Owner: B)*
-2. **Pump command input for the twin:** The proposal above lets the twin subscribe to `pump/command` and use it as a known model input. *(Owner: B)*
-3. **Network impairment method:** Relay service, `tc netem` or impairment inside the simulator. *(Owners: A, C)*
-4. **QoS levels:** Telemetry at QoS 0 so that packet loss experiments are meaningful; evaluation and command topics at QoS 1. *(Owner: C)*
-
+| # | Question | Resolution | Reference |
+|---|---|---|---|
+| 1 | Control input | The control service uses the measured level from `tank/telemetry` | D-009 |
+| 2 | Pump command as twin input | The twin subscribes to `pump/command` and uses it as a known model input | Section 2 |
+| 3 | Network impairment method | Relay service: `tank/telemetry/raw` to `network_impairment` to `tank/telemetry` | D-008 |
+| 4 | QoS levels | QoS 0 for `tank/telemetry/raw`, `tank/telemetry` and `twin/state`; QoS 1 for all other topics | D-005 |
 ---
 
 ## 6. Approval
 
 | Role | Member | Approved (date) |
 |---|---|---|
-| A | Hatice Kılıçer | |
-| B | Esma (EsmaPlt) | |
-| C | Ceyda (CeydaErginyurek) | |
+| A | Hatice Kılıçer | 2026-11-29 |
+| B | Esma (EsmaPlt) | 2026-11-29 |
+| C | Ceyda (CeydaErginyurek) | 2026-11-29 |

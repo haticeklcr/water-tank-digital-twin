@@ -4,7 +4,7 @@
 
 Internet of Things course project · Practical Implementation track
 
-> **Status:** Phase 0 – Repository skeleton and interface contract (in review)
+> **Status:** Phase 0 complete · Phase 1 – Walking skeleton (in progress)
 
 ---
 

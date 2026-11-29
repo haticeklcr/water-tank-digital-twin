@@ -10,7 +10,7 @@
 
 | Phase | Scope | Owner(s) | Status | Closed on |
 |---|---|---|---|---|
-| 0 | Repository skeleton, interface contract, mock tools | All (skeleton built by A) | In review | |
+| 0 | Repository skeleton, interface contract, mock tools | All (skeleton built by A) | Done | 2026-11-29 |
 | 1 | Walking skeleton (end-to-end data flow) | All | Not started | |
 | 2 | Tank model, twin prediction, hysteresis control | A, B | Not started | |
 | 3 | Fault injection and detection | A, B | Not started | |
@@ -21,12 +21,12 @@
 ### Phase 0 – Definition of Done
 - [x] Repository structure created
 - [x] `CONTRACT.md` v0.1 drafted
-- [ ] `CONTRACT.md` approved by A, B and C
+- [x] `CONTRACT.md` approved by A, B and C
 - [x] `config/tank_params.yaml` drafted
 - [x] Docker Compose runs Mosquitto (healthy)
 - [x] `samples/` and `tools/mock_publisher.py` validated against the contract
 - [x] `PROGRESS.md` and `DECISIONS.md` created
-- [ ] Skeleton merged into `main` through a reviewed pull request
+- [x] Skeleton merged into `main` through a reviewed pull request (#1)
 
 ---
 
@@ -82,9 +82,9 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 
 | # | Issue | Owner | Status |
 |---|---|---|---|
-| 1 | Approve `CONTRACT.md` v0.1 and resolve its open questions (Section 5) | A, B, C | Open |
-| 2 | Choose the network impairment method (`DECISIONS.md` D-008) | A, C | Open |
-| 3 | Decide the control input: measured level or twin estimate (`DECISIONS.md` D-009) | B | Open |
+| 1 | Approve `CONTRACT.md` v0.1 and resolve its open questions (Section 5) | A, B, C | Closed |
+| 2 | Choose the network impairment method (`DECISIONS.md` D-008) | A, C | Closed |
+| 3 | Decide the control input: measured level or twin estimate (`DECISIONS.md` D-009) | B | Closed |
 | 4 | Set the final submission and presentation date | All | Open |
 
 ---
@@ -92,15 +92,16 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 ## 4. Role Sections
 
 ### Role A – Simulation & Fault (Hatice Kılıçer)
-- **Current phase / step:** Phase 0 · Step 0.5
+- **Current phase / step:** Phase 0 closed; next: Phase 1 simulator and literature
 - **Done:**
   - Repository skeleton, `.gitattributes`, `.gitignore`, `README.md`
   - `CONTRACT.md` v0.1 draft and `config/tank_params.yaml`
   - Docker Compose with Mosquitto (healthcheck, configurable host port)
   - `samples/` (8 files) and `tools/mock_publisher.py`
   - `PROGRESS.md`, `DECISIONS.md`, pull request and issue templates
-- **Next:** Open the Phase 0 pull request; after merge, start Phase 1 simulator
-- **Blocked by:** Contract approval from B and C
+  - Phase 0 pull request #1 approved by B and C and merged
+- **Next:** Phase 1 simulator (`feature/a-simulator`); literature references (`feature/a-references`)
+- **Blocked by:** None
 - **References added:** 0 / 3
 
 ### Role B – Twin & Control (Esma)
@@ -123,4 +124,4 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 
 | Date | Phase | Result | Notes |
 |---|---|---|---|
-| | | | |
+| 2026-11-29 | 0 | OK | Mosquitto healthy; mock telemetry round trip OK; PR #1 approved by B and C |

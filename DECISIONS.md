@@ -7,15 +7,15 @@
 | ID | Date | Title | Status | Owner |
 |---|---|---|---|---|
 | D-001 | 2026-11-29 | Phase 0 skeleton built by Role A | Accepted | A |
-| D-002 | 2026-11-29 | Eclipse Mosquitto 2.0 in Docker Compose with a healthcheck | Proposed | A → C |
+| D-002 | 2026-11-29 | Eclipse Mosquitto 2.0 in Docker Compose with a healthcheck | Accepted | A → C |
 | D-003 | 2026-11-29 | Host MQTT port configurable through `.env` | Accepted | A → C |
-| D-004 | 2026-11-29 | Separate ground-truth topic, hidden from the twin | Proposed | A |
-| D-005 | 2026-11-29 | QoS 0 for telemetry, QoS 1 for commands, events and evaluation data | Proposed | All |
-| D-006 | 2026-11-29 | Outflow is measured, leak flow is not | Proposed | A, B |
-| D-007 | 2026-11-29 | Simulator publishes the authoritative fault start and end times | Proposed | A |
-| D-008 | 2026-11-29 | Network impairment method | Open | A, C |
-| D-009 | 2026-11-29 | Input used by the control service | Open | B |
-| D-010 | 2026-11-29 | Shared tank parameters | Proposed | A, B |
+| D-004 | 2026-11-29 | Separate ground-truth topic, hidden from the twin | Accepted | A |
+| D-005 | 2026-11-29 | QoS 0 for telemetry, QoS 1 for commands, events and evaluation data | Accepted | All |
+| D-006 | 2026-11-29 | Outflow is measured, leak flow is not | Accepted | A, B |
+| D-007 | 2026-11-29 | Simulator publishes the authoritative fault start and end times | Accepted | A |
+| D-008 | 2026-11-29 | Network impairment method | Accepted | A, C |
+| D-009 | 2026-11-29 | Input used by the control service | Accepted | B |
+| D-010 | 2026-11-29 | Shared tank parameters | Accepted | A, B |
 | D-011 | 2026-11-29 | Sample data and mock publisher for independent development | Accepted | A |
 | D-012 | 2026-11-29 | LF line endings enforced through `.gitattributes` | Accepted | A |
 | D-013 | 2026-11-29 | Public repository so that branch protection is enforced | Accepted | All |
@@ -65,7 +65,7 @@
 - **Decision:** The fault injection service sends requests on `faults/control`. The simulator publishes `faults/events` when the fault actually takes effect, including the first affected telemetry sequence number.
 - **Consequences:** Fault detection time is computed from the true start of the fault.
 
-## D-008 – Network impairment method *(Open)*
+## D-008 – Network impairment method
 
 - **Context:** Experiments require configurable delay and packet loss on telemetry only.
 - **Alternatives:**
@@ -77,13 +77,13 @@
 | (c) Inside the simulator | Simulator delays or drops messages before publishing | Simplest | Mixes the device model with the network model; harder to justify as a network experiment |
 
 - **Proposal:** Option (a), with the relay's own base latency measured once under normal conditions and reported as part of the baseline.
-- **Decision:** Pending approval from A and C.
+- **Decision:** Option (a), relay service. Accepted by A and C on 2026-11-29 (PR #1).
 
-## D-009 – Input used by the control service *(Open)*
+## D-009 – Input used by the control service
 
 - **Alternatives:** (1) measured level from `tank/telemetry`; (2) estimated level from `twin/state`.
 - **Proposal:** Option (1), so that sensor faults affect control as in a real system and their consequences (threshold violations) can be measured.
-- **Decision:** Pending Role B.
+- **Decision:** Option (1), measured level from `tank/telemetry`. Accepted by B on 2026-11-29 (PR #1).
 
 ## D-010 – Shared tank parameters
 
