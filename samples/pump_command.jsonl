@@ -1,0 +1,2 @@
+{"schema_version":"0.1","ts":1795964426080,"source":"control","seq":0,"command":"ON","reason":"LOW_THRESHOLD","level_m":0.5937}
+{"schema_version":"0.1","ts":1795964519500,"source":"dashboard","seq":0,"command":"OFF","reason":"MANUAL","level_m":1.1567}
