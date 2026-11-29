@@ -18,6 +18,7 @@
 | D-010 | 2026-11-29 | Shared tank parameters | Proposed | A, B |
 | D-011 | 2026-11-29 | Sample data and mock publisher for independent development | Accepted | A |
 | D-012 | 2026-11-29 | LF line endings enforced through `.gitattributes` | Accepted | A |
+| D-013 | 2026-11-29 | Public repository so that branch protection is enforced | Accepted | All |
 
 ---
 
@@ -99,3 +100,10 @@
 
 - **Context:** Files with Windows CRLF line endings can fail inside Linux containers.
 - **Decision:** `.gitattributes` stores all text files with LF, except Windows scripts (`.ps1`, `.bat`).
+
+## D-013 – Public repository so that branch protection is enforced
+
+- **Context:** A `protect-main` ruleset was created (restrict deletions, require a pull request with 1 approval, block force pushes). GitHub does not enforce rulesets on private repositories owned by personal accounts; enforcement requires a paid GitHub Team organization.
+- **Alternatives considered:** (1) keep the repository private and enforce the rules only by team agreement; (2) move to a paid GitHub Team organization; (3) make the repository public.
+- **Decision:** Option 3. The repository is public and the ruleset is enforced: nobody can push directly to `main`, and every pull request needs at least one approval from another member before it can be merged.
+- **Consequences:** The code is visible to others. Authorship is evidenced by the commit history and pull request timeline. No license file is added, so default copyright applies and reuse is not permitted. Secrets are never committed (`.env` is ignored).

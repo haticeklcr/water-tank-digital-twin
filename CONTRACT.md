@@ -207,5 +207,5 @@ Retained message holding the current impairment settings.
 | Role | Member | Approved (date) |
 |---|---|---|
 | A | Hatice Kılıçer | |
-| B | | |
-| C | | |
+| B | Esma (EsmaPlt) | |
+| C | Ceyda (CeydaErginyurek) | |

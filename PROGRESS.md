@@ -103,14 +103,14 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 - **Blocked by:** Contract approval from B and C
 - **References added:** 0 / 3
 
-### Role B – Twin & Control (TBD)
+### Role B – Twin & Control (Esma)
 - **Current phase / step:** Phase 0 · reviewing `CONTRACT.md`
 - **Done:**
 - **Next:**
 - **Blocked by:**
 - **References added:** 0 / 3
 
-### Role C – Infrastructure, Data & Visualization (TBD)
+### Role C – Infrastructure, Data & Visualization (Ceyda)
 - **Current phase / step:** Phase 0 · reviewing `CONTRACT.md` and taking ownership of infrastructure files
 - **Done:**
 - **Next:**

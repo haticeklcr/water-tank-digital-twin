@@ -81,9 +81,9 @@ The system is built as separate services that communicate over MQTT and run toge
 
 | Rol | Kişi | Sahip olduğu modüller | Raporda yazdığı bölümler |
 |---|---|---|---|
-| **A: Simulation & Fault** | `<isim>` | Tank Simulator Service, Fault Injection Service, network delay/loss katmanı, deney senaryo script'leri | Tank model, fault scenarios, experiment design |
-| **B: Twin & Control** | `<isim>` | Digital Twin Service (prediction, residual, detection, alert'ler), Control Service (hysteresis) | Twin methodology, fault detection method, control design |
-| **C: Infrastructure, Data & Visualization** | `<isim>` | Docker Compose, Mosquitto config, InfluxDB şeması ve writer servisi, Node-RED dashboard, metrik ve grafik script'leri | Architecture & tech stack justification, results & graphs |
+| **A: Simulation & Fault** | Hatice Kılçer | Tank Simulator Service, Fault Injection Service, network delay/loss katmanı, deney senaryo script'leri | Tank model, fault scenarios, experiment design |
+| **B: Twin & Control** | Esma (EsmaPlt) | Digital Twin Service (prediction, residual, detection, alert'ler), Control Service (hysteresis) | Twin methodology, fault detection method, control design |
+| **C: Infrastructure, Data & Visualization** | Ceyda (CeydaErginyurek) | Docker Compose, Mosquitto config, InfluxDB şeması ve writer servisi, Node-RED dashboard, metrik ve grafik script'leri | Architecture & tech stack justification, results & graphs |
 | **Ortak** | Herkes | `CONTRACT.md`, entegrasyon testleri, related work (kişi başı en az 3 gerçek kaynak), sunum, demo | Introduction, related work, limitations, conclusion |
 
 - Herkes **sadece kendi modüllerinin kodunu** yazar ve değiştirir. Başkasının modülünde bir sorun bulursan çözümü kendin uygulama: bir issue ya da not hazırla, o kişi uygulasın.

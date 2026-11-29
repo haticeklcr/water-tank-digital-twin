@@ -125,8 +125,8 @@ Useful options: `--rate <msgs/s>`, `--count <n>`, `--loop`, `--keep-original` (d
 | Role | Member | Area |
 |---|---|---|
 | A – Simulation & Fault | Hatice Kılıçer | Tank simulator, fault injection, network impairment, experiment scenarios |
-| B – Twin & Control | TBD | Digital twin, fault detection, hysteresis control |
-| C – Infrastructure, Data & Visualization | TBD | Docker Compose, Mosquitto, InfluxDB, Node-RED, metrics and plots |
+| B – Twin & Control | Esma (EsmaPlt) | Digital twin, fault detection, hysteresis control |
+| C – Infrastructure, Data & Visualization | Ceyda (CeydaErginyurek) | Docker Compose, Mosquitto, InfluxDB, Node-RED, metrics and plots |
 
 ## Contributing
 
