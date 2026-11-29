@@ -221,3 +221,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Project specific ---
+.env
+*.log
+experiments/results/*
+!experiments/results/.gitkeep
+mosquitto/data/
+mosquitto/log/
+influxdb/
+nodered/data/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

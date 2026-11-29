@@ -1,0 +1,5 @@
+{"schema_version":"0.1","ts":1795964600100,"source":"simulator","seq":0,"fault_id":"exp01-leak","type":"LEAK","event":"STARTED","telemetry_seq":201}
+{"schema_version":"0.1","ts":1795964690100,"source":"simulator","seq":1,"fault_id":"exp01-leak","type":"LEAK","event":"STOPPED","telemetry_seq":291}
+{"schema_version":"0.1","ts":1795964720100,"source":"simulator","seq":2,"fault_id":"exp02-stuck","type":"STUCK_SENSOR","event":"STARTED","telemetry_seq":321}
+{"schema_version":"0.1","ts":1795964780100,"source":"simulator","seq":3,"fault_id":"exp02-stuck","type":"STUCK_SENSOR","event":"STOPPED","telemetry_seq":381}
+{"schema_version":"0.1","ts":1795964800100,"source":"simulator","seq":4,"fault_id":"manual-pump-01","type":"PUMP_FAILURE","event":"STARTED","telemetry_seq":401}

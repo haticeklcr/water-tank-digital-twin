@@ -1,0 +1,59 @@
+schema_version: "0.1"
+status: APPROVED
+
+units:
+  length: m
+  area: m2
+  flow: m3/s
+  time: s
+
+tank:
+  tank_id: tank-1
+  area_m2: 1.0
+  height_m: 2.0
+  initial_level_m: 1.0
+
+flows:
+  inflow_nominal_m3s: 0.002
+  pump_flow_m3s: 0.010
+  outflow_nominal_m3s: 0.006
+  outflow_variation_std_m3s: 0.0005
+
+safety_limits:
+  dry_run_level_m: 0.2
+  overflow_level_m: 1.8
+
+control:
+  low_threshold_m: 0.6
+  high_threshold_m: 1.4
+  initial_pump_state: "OFF"
+
+simulation:
+  step_s: 1.0
+  publish_period_s: 1.0
+  random_seed: 42
+
+sensor:
+  level_noise_std_m: 0.005
+  outflow_noise_std_m3s: 0.0002
+
+faults:
+  leak:
+    max_rate_m3s: 0.002
+    ramp_s: 30
+  stuck_sensor:
+    mode: freeze_last_value
+  pump_failure:
+    delivered_flow_ratio: 0.0
+
+network:
+  delay_ms: 0
+  jitter_ms: 0
+  loss_pct: 0.0
+
+twin:
+  residual_window_s: TBD
+  leak_residual_threshold_m: TBD
+  stuck_variance_threshold_m2: TBD
+  pump_slope_tolerance_ratio: TBD
+  telemetry_timeout_s: TBD

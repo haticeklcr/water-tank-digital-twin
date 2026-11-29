@@ -1,0 +1,109 @@
+# Design Decisions
+
+> Every decision that affects architecture, interfaces, parameters or methodology is recorded here. This log is the source for the *Design Decisions* section of the final report.
+>
+> **Status values:** `Proposed` (awaiting team approval) · `Accepted` · `Superseded by D-xxx` · `Open` (alternatives still under discussion)
+
+| ID | Date | Title | Status | Owner |
+|---|---|---|---|---|
+| D-001 | 2026-11-29 | Phase 0 skeleton built by Role A | Accepted | A |
+| D-002 | 2026-11-29 | Eclipse Mosquitto 2.0 in Docker Compose with a healthcheck | Accepted | A → C |
+| D-003 | 2026-11-29 | Host MQTT port configurable through `.env` | Accepted | A → C |
+| D-004 | 2026-11-29 | Separate ground-truth topic, hidden from the twin | Accepted | A |
+| D-005 | 2026-11-29 | QoS 0 for telemetry, QoS 1 for commands, events and evaluation data | Accepted | All |
+| D-006 | 2026-11-29 | Outflow is measured, leak flow is not | Accepted | A, B |
+| D-007 | 2026-11-29 | Simulator publishes the authoritative fault start and end times | Accepted | A |
+| D-008 | 2026-11-29 | Network impairment method | Accepted | A, C |
+| D-009 | 2026-11-29 | Input used by the control service | Accepted | B |
+| D-010 | 2026-11-29 | Shared tank parameters | Accepted | A, B |
+| D-011 | 2026-11-29 | Sample data and mock publisher for independent development | Accepted | A |
+| D-012 | 2026-11-29 | LF line endings enforced through `.gitattributes` | Accepted | A |
+| D-013 | 2026-11-29 | Public repository so that branch protection is enforced | Accepted | All |
+
+---
+
+## D-001 – Phase 0 skeleton built by Role A
+
+- **Context:** The working rules assign the repository skeleton to Role C. Role A had time available first and the team wanted to start without delay.
+- **Decision:** Role A builds the Phase 0 skeleton. Ownership of the infrastructure files (`docker-compose.yml`, `mosquitto/`, `tools/`, `.env.example`) transfers to Role C when the Phase 0 pull request is merged. Role C reviews and approves that pull request.
+- **Consequences:** Role C starts Phase 1 by owning files it did not write, so the review of the Phase 0 pull request must be thorough.
+
+## D-002 – Eclipse Mosquitto 2.0 in Docker Compose with a healthcheck
+
+- **Context:** All services communicate through one MQTT broker. Other services must not start before the broker accepts connections.
+- **Decision:** Use the official `eclipse-mosquitto:2.0` image with a healthcheck that subscribes to `$SYS/broker/uptime`. Later services declare `depends_on: condition: service_healthy`.
+- **Alternatives considered:** EMQX and HiveMQ CE offer more features (dashboards, clustering) but are heavier and unnecessary for a single-tank prototype.
+- **Consequences:** Anonymous access is enabled for local development. This is listed as a security limitation in the report.
+
+## D-003 – Host MQTT port configurable through `.env`
+
+- **Context:** On Windows, Hyper-V/WSL can reserve port ranges that include 1883 (observed range `1815–1914`), so Docker cannot publish the port.
+- **Decision:** `docker-compose.yml` publishes `${MQTT_PORT:-1883}:1883`. Each member sets `MQTT_PORT` in their own `.env`, which is not committed. Developer tools read the port from `.env`.
+- **Consequences:** Containers always use `mosquitto:1883`; only host-side access changes per machine.
+
+## D-004 – Separate ground-truth topic, hidden from the twin
+
+- **Context:** State error and detection time must be measured against the true tank state, which a real system would not have.
+- **Decision:** The simulator publishes `tank/groundtruth` alongside `tank/telemetry` with a matching sequence number. Only the evaluation pipeline (InfluxDB writer, analysis) uses it. The twin and the control service must not subscribe to it, and it bypasses network impairment.
+- **Consequences:** Evaluation is objective; the twin's results stay realistic.
+
+## D-005 – QoS levels
+
+- **Context:** MQTT QoS 1 retransmits lost messages, which would hide the effect of packet loss.
+- **Decision:** `tank/telemetry` and `twin/state` use QoS 0. Commands, alerts, fault messages, network configuration and ground truth use QoS 1. `network/config` is retained so late subscribers receive the current settings.
+- **Consequences:** Packet-loss experiments measure real telemetry loss, while evaluation data and commands stay reliable.
+
+## D-006 – Outflow is measured, leak flow is not
+
+- **Context:** A real tank usually has a flow meter on the consumer outlet but no direct measurement of leaks.
+- **Decision:** Telemetry includes `outflow_m3s` with sensor noise. The leak flow appears only in the ground truth.
+- **Consequences:** The twin must infer leaks from the residual between measured and predicted level, which is the core of the detection method.
+
+## D-007 – Simulator publishes the authoritative fault times
+
+- **Context:** The moment a fault is requested and the moment it affects the tank can differ.
+- **Decision:** The fault injection service sends requests on `faults/control`. The simulator publishes `faults/events` when the fault actually takes effect, including the first affected telemetry sequence number.
+- **Consequences:** Fault detection time is computed from the true start of the fault.
+
+## D-008 – Network impairment method
+
+- **Context:** Experiments require configurable delay and packet loss on telemetry only.
+- **Alternatives:**
+
+| Option | Description | Advantages | Disadvantages |
+|---|---|---|---|
+| (a) Relay service | Simulator publishes to `tank/telemetry/raw`; a relay applies delay and loss and republishes to `tank/telemetry` | Works on Docker Desktop for Windows without extra privileges; affects telemetry only; delay and loss can be changed at runtime via `network/config` | Adds one extra hop and a small, measurable base latency |
+| (b) `tc netem` | Linux traffic control inside a container | Realistic network-level impairment | Needs `NET_ADMIN`; affects all traffic of the container, including ground truth and commands; harder to change at runtime |
+| (c) Inside the simulator | Simulator delays or drops messages before publishing | Simplest | Mixes the device model with the network model; harder to justify as a network experiment |
+
+- **Proposal:** Option (a), with the relay's own base latency measured once under normal conditions and reported as part of the baseline.
+- **Decision:** Option (a), relay service. Accepted by A and C on 2026-11-29 (PR #1).
+
+## D-009 – Input used by the control service
+
+- **Alternatives:** (1) measured level from `tank/telemetry`; (2) estimated level from `twin/state`.
+- **Proposal:** Option (1), so that sensor faults affect control as in a real system and their consequences (threshold violations) can be measured.
+- **Decision:** Option (1), measured level from `tank/telemetry`. Accepted by B on 2026-11-29 (PR #1).
+
+## D-010 – Shared tank parameters
+
+- **Decision:** All physical parameters and thresholds live in `config/tank_params.yaml`. Values in v0.1: tank area 1 m², height 2 m, inflow 2 L/s, pump flow 10 L/s, nominal outflow 6 L/s, hysteresis thresholds 0.6 m and 1.4 m, safety limits 0.2 m and 1.8 m.
+- **Rationale:** With these values the level rises at about 6 mm/s with the pump on and falls at about 4 mm/s with it off, giving a full control cycle of roughly 5.5 minutes, which is observable during a live demo and long enough for detection windows.
+- **Consequences:** Twin detection thresholds (`twin` section) are set by Role B in Phase 3.
+
+## D-011 – Sample data and mock publisher
+
+- **Decision:** `samples/` holds contract-compliant example messages for every topic, generated from the tank model. `tools/mock_publisher.py` replays them with live timestamps and sequence numbers and can validate all sample files.
+- **Consequences:** Each role can develop and test without waiting for the services of other roles. Any contract change must update the matching sample file in the same pull request.
+
+## D-012 – LF line endings
+
+- **Context:** Files with Windows CRLF line endings can fail inside Linux containers.
+- **Decision:** `.gitattributes` stores all text files with LF, except Windows scripts (`.ps1`, `.bat`).
+
+## D-013 – Public repository so that branch protection is enforced
+
+- **Context:** A `protect-main` ruleset was created (restrict deletions, require a pull request with 1 approval, block force pushes). GitHub does not enforce rulesets on private repositories owned by personal accounts; enforcement requires a paid GitHub Team organization.
+- **Alternatives considered:** (1) keep the repository private and enforce the rules only by team agreement; (2) move to a paid GitHub Team organization; (3) make the repository public.
+- **Decision:** Option 3. The repository is public and the ruleset is enforced: nobody can push directly to `main`, and every pull request needs at least one approval from another member before it can be merged.
+- **Consequences:** The code is visible to others. Authorship is evidenced by the commit history and pull request timeline. No license file is added, so default copyright applies and reuse is not permitted. Secrets are never committed (`.env` is ignored).

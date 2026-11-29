@@ -1,0 +1,5 @@
+{"schema_version":"0.1","ts":1795964600000,"source":"fault_injection","seq":0,"fault_id":"exp01-leak","type":"LEAK","action":"START","params":{"max_rate_m3s":0.002,"ramp_s":30}}
+{"schema_version":"0.1","ts":1795964690000,"source":"fault_injection","seq":1,"fault_id":"exp01-leak","type":"LEAK","action":"STOP","params":{}}
+{"schema_version":"0.1","ts":1795964720000,"source":"fault_injection","seq":2,"fault_id":"exp02-stuck","type":"STUCK_SENSOR","action":"START","params":{}}
+{"schema_version":"0.1","ts":1795964780000,"source":"fault_injection","seq":3,"fault_id":"exp02-stuck","type":"STUCK_SENSOR","action":"STOP","params":{}}
+{"schema_version":"0.1","ts":1795964800000,"source":"dashboard","seq":0,"fault_id":"manual-pump-01","type":"PUMP_FAILURE","action":"START","params":{"delivered_flow_ratio":0.0}}
