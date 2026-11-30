@@ -43,7 +43,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | P3 | Tank Simulator Service publishing telemetry every second | Done | `services/simulator/` (PR #3) |
 | P4 | Digital Twin Service comparing its model with incoming readings | Not started | |
 | P5 | Control Service with hysteresis-based feedback control | Not started | |
-| P6 | Fault Injection Service: leak, stuck sensor, pump failure, delay, packet loss | In progress | Fault hooks in `services/simulator/simulator/model.py`; relay v0 in `services/network_impairment/` |
+| P6 | Fault Injection Service: leak, stuck sensor, pump failure, delay, packet loss | In progress | Leak, stuck sensor, pump failure: `services/fault_injection/`, `services/simulator/simulator/faults.py` (PR #4); delay and loss: Phase 4 |
 | P7 | InfluxDB storage of telemetry, twin state and alerts | Not started | |
 | P8 | Node-RED dashboard: level, pump state, twin deviation, alerts | Not started | |
 | P9 | Automatic detection of leak, stuck sensor and pump failure | Not started | |
@@ -86,13 +86,17 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | 2 | Choose the network impairment method (`DECISIONS.md` D-008) | A, C | Closed |
 | 3 | Decide the control input: measured level or twin estimate (`DECISIONS.md` D-009) | B | Closed |
 | 4 | Set the final submission and presentation date | All | Open |
+| 5 | Shared ruff configuration at the repository root (suggested by B in PR #3) | C | In progress |
+| 6 | Decide whether the SonarCloud quality gate is required for every pull request | All | Closed (D-020) |
+| 7 | Accept D-016, D-017 and D-020 | B | Open |
+| 8 | Agree on a state error target for the twin (Phase 2 DoD; proposal: MAE < 1 cm, max < 3 cm) | B | Open |
 
 ---
 
 ## 4. Role Sections
 
 ### Role A – Simulation & Fault (Hatice Kılıçer)
-- **Current phase / step:** Phase 1 · Step 1.6 (simulator and relay v0 in review, PR #3)
+- **Current phase / step:** Phase 3 · Step 3.6 (fault scenarios and fault injection in review, PR #4)
 - **Done:**
   - Repository skeleton, `.gitattributes`, `.gitignore`, `README.md`
   - `CONTRACT.md` v0.1 draft and `config/tank_params.yaml`
@@ -104,8 +108,13 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - Simulator service: validated config, tank and sensor models with fault hooks, MQTT loop (`tank/telemetry/raw`, `tank/groundtruth`, `pump/command`), 38 unit tests, Docker image
   - Network impairment relay v0 (pass-through), 6 unit tests, Docker image
   - `compose.dev.yml` overlay and service READMEs with a compose snippet for Role C
-- **Next:** Phase 2 full control-cycle validation with the control service (B); Phase 3 fault injection service
-- **Blocked by:** Role C adding `simulator` and `network_impairment` to `docker-compose.yml` (snippet in `services/simulator/README.md`)
+  - Phase 1 PR #3 approved by B and merged; B ran the control service against the simulator (pump ON at 0.5992 m, level +6 mm/s)
+  - Fault scenario set v1 (S0 baseline, S1 leak, S2 stuck sensor, S3 pump failure) with calibration and evaluation seeds (D-016)
+  - Simulator: faults applied from `faults/control`, authoritative `faults/events`, `active_faults` in ground truth, `RANDOM_SEED`; 58 unit tests
+  - Fault injection service: scenario validation and replay, Docker image with compose profile `experiment`; 23 unit tests
+  - SonarCloud findings of PR #3 fixed (D-017, `logging.exception`, split assertions)
+- **Next:** Phase 4 network impairment v1 (delay, jitter and loss from `network/config`)
+- **Blocked by:** Role C adding `simulator`, `network_impairment` and `fault_injection` to `docker-compose.yml` (snippets in the service READMEs)
 - **References added:** 5 / 3 (`report/references.bib`, `report/sections/related_work_A.md`)
 
 ### Role B – Twin & Control (Esma)

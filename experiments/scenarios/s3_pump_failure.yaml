@@ -1,0 +1,29 @@
+schema_version: "0.1"
+scenario_id: S3
+name: pump_failure
+description: >
+  The pump delivers no flow for 400 s although its relay state is reported
+  correctly. One control cycle lasts about 333 s (133 s pump on, 200 s pump off),
+  so the fault overlaps a pump-on period for at least 200 s whatever the phase of
+  the cycle. While the pump is commanded on, the level keeps falling at 4 mm/s and
+  can reach the dry-run limit, which is recorded as a threshold violation.
+duration_s: 1000
+seeds:
+  calibration: [131, 132, 133]
+  evaluation: [231, 232, 233, 234, 235]
+network:
+  delay_ms: 0
+  jitter_ms: 0
+  loss_pct: 0.0
+events:
+  - at_s: 300
+    fault_id: s3-pump
+    type: PUMP_FAILURE
+    action: START
+    params:
+      delivered_flow_ratio: 0.0
+  - at_s: 700
+    fault_id: s3-pump
+    type: PUMP_FAILURE
+    action: STOP
+    params: {}

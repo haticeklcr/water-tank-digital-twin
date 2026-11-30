@@ -36,3 +36,22 @@ services:
         condition: service_started
     networks:
       - iot-net
+
+  fault_injection:
+    build: ./services/fault_injection
+    image: wt-fault-injection:dev
+    profiles:
+      - experiment
+    restart: "no"
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_CLIENT_ID: fault_injection
+      LOG_LEVEL: INFO
+    volumes:
+      - ./experiments:/app/experiments:ro
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - iot-net

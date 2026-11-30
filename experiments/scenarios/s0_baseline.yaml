@@ -1,0 +1,16 @@
+schema_version: "0.1"
+scenario_id: S0
+name: baseline
+description: >
+  Fault-free operation under normal network conditions. Used to measure the
+  false alarm rate, steady-state twin error and synchronization lag, and as the
+  reference for all degraded scenarios.
+duration_s: 1800
+seeds:
+  calibration: [101, 102, 103]
+  evaluation: [201, 202, 203, 204, 205]
+network:
+  delay_ms: 0
+  jitter_ms: 0
+  loss_pct: 0.0
+events: []
