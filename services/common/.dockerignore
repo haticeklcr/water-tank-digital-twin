@@ -6,4 +6,3 @@ tests/
 build/
 pytest.ini
 requirements-dev.txt
-pyproject.toml

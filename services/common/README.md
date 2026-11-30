@@ -15,7 +15,13 @@ The services keep all domain logic (hysteresis, twin model, payloads) in their o
 
 ## Use
 
-- **Host:** install once into the virtual environment: `.venv\Scripts\python.exe -m pip install -e services\common`
+- **Host:** run once from the repository root, so that `.venv` finds `wt_common` (adds a `wt_common.pth` file to the virtual environment; nothing is installed):
+
+  ```powershell
+  .venv\Scripts\python.exe -c "import pathlib, sysconfig; pathlib.Path(sysconfig.get_paths()['purelib'], 'wt_common.pth').write_text(str(pathlib.Path('services/common').resolve()))"
+  ```
+
+  `wt_common` has no packaging metadata of its own; its only dependency, `paho-mqtt`, is pinned and hash-locked in each service's `requirements.txt` and `requirements.lock` (D-017).
 - **Docker:** each service image copies `wt_common` from the named build context `common` (see the service READMEs). No extra package installation is needed in the image.
 - **Tests of the services:** `pytest.ini` adds `../common` to `pythonpath`.
 

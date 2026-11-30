@@ -41,11 +41,11 @@ residual(k)   = level_measured(k) − level_pred(k)
 
 ## Run on the host
 
-The service imports the shared helpers from `services/common` (`wt_common`), which are installed once into the virtual environment in editable mode:
+The service imports the shared helpers from `services/common` (`wt_common`). Run these commands from the repository root. The second command is needed only once per virtual environment: it adds `services/common` to the import path of `.venv` with a `.pth` file.
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -r services\twin\requirements.txt
-.venv\Scripts\python.exe -m pip install -e services\common
+.venv\Scripts\python.exe -c "import pathlib, sysconfig; pathlib.Path(sysconfig.get_paths()['purelib'], 'wt_common.pth').write_text(str(pathlib.Path('services/common').resolve()))"
 .venv\Scripts\python.exe services\twin\twin_service.py
 ```
 
