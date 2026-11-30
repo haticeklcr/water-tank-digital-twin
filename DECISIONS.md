@@ -21,9 +21,9 @@
 | D-013 | 2026-11-29 | Public repository so that branch protection is enforced | Accepted | All |
 | D-014 | 2026-11-30 | Runtime configuration convention for all services | Accepted | A, all |
 | D-015 | 2026-11-30 | Role A services run through a compose overlay until Role C integrates them | Accepted | A, C |
-| D-016 | 2026-11-30 | Fault scenario set v1 frozen; separate calibration and evaluation seeds | Proposed | A, B |
-| D-017 | 2026-11-30 | Docker images install hash-locked, pre-built wheels only | Proposed | A, all |
-| D-020 | 2026-11-30 | SonarCloud runs on every pull request but does not block merging | Proposed | All |
+| D-016 | 2026-11-30 | Fault scenario set v1 frozen; separate calibration and evaluation seeds | Accepted | A, B |
+| D-017 | 2026-11-30 | Docker images install hash-locked, pre-built wheels only | Accepted | A, all |
+| D-020 | 2026-11-30 | SonarCloud runs on every pull request but does not block merging | Accepted | All |
 | D-021 | 2026-11-30 | Measurable objectives fixed before evaluation runs | Proposed | A, B |
 | D-022 | 2026-11-30 | Network impairment model of the relay | Proposed | A, C |
 
@@ -131,20 +131,21 @@
 
 - **Context:** If the faults are chosen or adjusted by the same team that tunes the detector, the evaluation can be biased [A2]. Running every scenario with a single seed would also always place the fault in the same phase of the control cycle.
 - **Decision (proposed by A):** `experiments/scenarios/` defines scenario set v1 (S0 baseline, S1 leak, S2 stuck sensor, S3 pump failure) with fixed fault windows and magnitudes, frozen before detection thresholds are tuned. Each scenario has 3 calibration seeds and 5 evaluation seeds, unique across scenarios. Detection thresholds and windows (Role B) are tuned on calibration runs only; all reported results use evaluation runs only. Changes to set v1 require approval from A, B and C.
+- **Clarification (requested by B in the PR #4 review):** Seeds outside scenario set v1 (for example the default `42`) and the `samples/` and mock data may be used freely for development and debugging. Only the thresholds and windows that are finally reported are tuned on the calibration seeds alone, and they are frozen before any evaluation run.
 - **Rationale for magnitudes:** see `experiments/scenarios/README.md` (leak +50 % net decrease, stuck sensor 150 s, pump failure 400 s overlapping at least 200 s of pump-on time).
-- **Consequences:** Results are less likely to be over-fitted to the evaluated runs, and different seeds place the faults in different phases of the control cycle. Requires acceptance by B.
+- **Consequences:** Results are less likely to be over-fitted to the evaluated runs, and different seeds place the faults in different phases of the control cycle. Accepted by B on 2026-11-30 (PR #4 review).
 
 ## D-017 – Docker images install hash-locked, pre-built wheels only
 
 - **Context:** SonarCloud flagged the Dockerfiles of PR #3: dependencies were pinned by version but not locked by content, and pip could build packages from source and run their setup scripts.
 - **Decision (applied to Role A services, proposed for all):** Each service keeps `requirements.txt` for local development and adds `requirements.lock` with SHA-256 hashes of the Linux CPython 3.12 wheels (x86_64 and aarch64). Images run `pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.lock`; a hash mismatch stops the build.
-- **Consequences:** Images are reproducible and protected against tampered packages. When a dependency changes, both files must be updated; the regeneration steps are in `services/simulator/README.md`. Accepted by C on 2026-11-30; acceptance by B pending.
+- **Consequences:** Images are reproducible and protected against tampered packages. When a dependency changes, both files must be updated; the regeneration steps are in `services/simulator/README.md`. Accepted by C and B on 2026-11-30 (B: PR #4 review). Role B adds `requirements.lock` files for `twin` and `control` in her Phase 1 pull request.
 
 ## D-020 – SonarCloud runs on every pull request but does not block merging
 
 - **Context:** SonarQube Cloud analyses every pull request and reports a quality gate. A false positive close to the submission deadline should not lock `main`. *(Note: D-018 and D-019 are reserved by Role C for InfluxDB decisions.)*
 - **Decision (proposed by C, agreed by A):** The analysis runs on every pull request, but it is not a required status check in `protect-main`. Every finding is either fixed in the same pull request or explained in the pull request with a justification (for example, a security hotspot marked *Safe* in SonarQube Cloud with its reason).
-- **Consequences:** Code quality stays visible and reviewed without blocking merges. Requires acceptance by B.
+- **Consequences:** Code quality stays visible and reviewed without blocking merges. Accepted by B on 2026-11-30 (PR #4 review).
 
 ## D-021 – Measurable objectives fixed before evaluation runs
 
@@ -153,7 +154,7 @@
 
 | Objective | Target | Scenarios |
 |---|---|---|
-| State error | MAE < 1 cm, max < 3 cm | S0 |
+| State error | MAE < 1 cm, max < 3 cm of `\|h_true − level_est_m\|`; normal network only, under degradation the error is a measured result (agreed by B, open issue 8) | S0 |
 | Detection rate | All three fault types detected in 15 of 15 evaluation runs | S1–S3 |
 | Leak detection time | Mean ≤ 60 s, max ≤ 90 s (includes the 30 s ramp) | S1 |
 | Stuck sensor detection time | Mean ≤ 20 s, max ≤ 30 s | S2 |

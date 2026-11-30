@@ -39,7 +39,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | ID | Commitment | Status | Evidence |
 |---|---|---|---|
 | P1 | End-to-end pipeline: sensing (simulated), connectivity (MQTT), processing (twin, control), visualization/actuation (dashboard, virtual pump) | In progress | `CONTRACT.md` (PR #1); simulator → relay → `tank/telemetry` (PR #3); control service tested by B against the simulator |
-| P2 | Containerized, reproducible deployment with Docker Compose | In progress | Mosquitto in `docker-compose.yml` (PR #1); Role A Dockerfiles and `services/simulator/compose.dev.yml` (PR #3, PR #4); hash-locked images (D-017) |
+| P2 | Containerized, reproducible deployment with Docker Compose | In progress | Mosquitto in `docker-compose.yml` (PR #1); Role A Dockerfiles and `services/simulator/compose.dev.yml` (PR #3, PR #4); hash-locked images (D-017, accepted by all) |
 | P3 | Tank Simulator Service publishing telemetry every second | Done | `services/simulator/` (PR #3); 58 unit tests (PR #4) |
 | P4 | Digital Twin Service comparing its model with incoming readings | Not started | |
 | P5 | Control Service with hysteresis-based feedback control | Not started | |
@@ -71,10 +71,10 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | Problem Definition and Objectives | 10 | In progress | Measurable objectives proposed in D-021 (open issue 9) |
 | Literature and Technical Background | 15 | In progress | `report/references.bib`: 7 verified entries, all from Role A (5 cited, 2 backup); B and C pending (open issue 10) |
 | System Design and Methodology | 20 | In progress | `CONTRACT.md`, `DECISIONS.md`, tank model in `services/simulator/simulator/model.py`, `experiments/scenarios/README.md` |
-| Implementation or Reproduction | 25 | In progress | PR #1, #2, #3 merged; PR #4 in review; unit tests: simulator 58, relay 6, fault injection 23; 4/4 scenario files valid; Docker images for all Role A services |
+| Implementation or Reproduction | 25 | In progress | PR #1, #2, #3, #4 merged; unit tests: simulator 58, relay 6, fault injection 23; 4/4 scenario files valid; Docker images for all Role A services |
 | Experimental Evaluation | 15 | In progress | Scenario set v1 with separate calibration and evaluation seeds (D-016). Phase 4: network scenarios N1–N3 (D-023) and live validation of the relay (Step 4.5) |
 | Originality and Technical Contribution | 10 | In progress | Own tank model, fault injection pipeline and network impairment relay; twin model: Role B |
-| Final Presentation and Teamwork | 5 | In progress | Git history, pull request reviews (PR #1, #3), this file |
+| Final Presentation and Teamwork | 5 | In progress | Git history, pull request reviews (PR #1, #3, #4), this file |
 
 ---
 
@@ -88,17 +88,18 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | 4 | Set the final submission and presentation date | All | Open |
 | 5 | Shared ruff configuration at the repository root (suggested by B in PR #3) | C | In progress |
 | 6 | Decide whether the SonarCloud quality gate is required for every pull request | All | Closed (D-020) |
-| 7 | Accept D-016, D-017 and D-020 | B | Open |
-| 8 | Agree on a state error target for the twin (Phase 2 DoD; proposal: MAE < 1 cm, max < 3 cm) | B | Open |
+| 7 | Accept D-016, D-017 and D-020 | B | Closed (accepted by B in the PR #4 review) |
+| 8 | Agree on a state error target for the twin (Phase 2 DoD; proposal: MAE < 1 cm, max < 3 cm) | B | Closed (agreed by B in the PR #4 review for S0: MAE < 1 cm, max < 3 cm of `\|h_true − level_est_m\|`; B records the decision in her pull request) |
 | 9 | Agree on measurable objectives: detection time per fault type, detection rate, false alarm rate, synchronization lag (proposal: D-021); fix them before any evaluation run | A, B | Open |
 | 10 | Literature: at least 3 verified references per member, 8–10 in total (current: A 5 + 2 backup, B 0, C 0) | B, C | Open |
+| 11 | Experiment runner: each run must start the simulator and the relay with the run seed (`RANDOM_SEED`) before the scenario is replayed; `fault_injection` only logs the seeds (raised by B in the PR #4 review) | A, C | Open (Phase 5) |
 
 ---
 
 ## 4. Role Sections
 
 ### Role A – Simulation & Fault (Hatice Kılıçer)
-- **Current phase / step:** Phase 4 · Step 4.0b (objectives and traceability before network impairment v1); PR #4 in review
+- **Current phase / step:** Phase 4 · Step 4.1 (network model D-022); next: relay v1
 - **Done:**
   - Repository skeleton, `.gitattributes`, `.gitignore`, `README.md`
   - `CONTRACT.md` v0.1 draft and `config/tank_params.yaml`
@@ -115,7 +116,9 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - Simulator: faults applied from `faults/control`, authoritative `faults/events`, `active_faults` in ground truth, `RANDOM_SEED`; 58 unit tests
   - Fault injection service: scenario validation and replay, Docker image with compose profile `experiment`; 23 unit tests
   - SonarCloud findings of PR #3 fixed (D-017, `logging.exception`, split assertions)
+  - Phase 3 PR #4 approved by B and merged; D-016, D-017 and D-020 accepted by B
   - Measurable objectives proposed (D-021, open issue 9); requirement traceability and phase status updated
+  - Network impairment model proposed (D-022)
 - **Next:** Phase 4 network model (D-022), relay v1 with delay, jitter and loss from `network/config`, relay healthcheck, network scenarios N1–N3 (D-023), live validation
 - **Blocked by:** Role C adding `simulator`, `network_impairment` and `fault_injection` to `docker-compose.yml` (snippets in the service READMEs)
 - **References added:** 5 / 3, plus 2 verified backups (`report/references.bib`, `report/sections/related_work_A.md`)

@@ -24,6 +24,8 @@ Network impairment levels for Phase 4 are added as new scenario files with a non
 
 Seeds are unique across all scenarios. Keeping calibration and evaluation runs separate prevents the detector from being tuned on the same data that is used to report its performance [A2].
 
+Other seeds (for example the default `42`) and the `samples/` and mock data may be used freely for development and debugging. Only the thresholds and windows that are finally reported must be tuned on the calibration seeds alone, and they are frozen before any evaluation run (D-016).
+
 ## File format
 
 ```yaml
