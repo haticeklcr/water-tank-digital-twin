@@ -40,10 +40,10 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 |---|---|---|---|
 | P1 | End-to-end pipeline: sensing (simulated), connectivity (MQTT), processing (twin, control), visualization/actuation (dashboard, virtual pump) | In progress | `docker-compose.yml`, `CONTRACT.md` |
 | P2 | Containerized, reproducible deployment with Docker Compose | In progress | `docker-compose.yml` |
-| P3 | Tank Simulator Service publishing telemetry every second | Not started | |
+| P3 | Tank Simulator Service publishing telemetry every second | Done | `services/simulator/` (PR #3) |
 | P4 | Digital Twin Service comparing its model with incoming readings | Not started | |
 | P5 | Control Service with hysteresis-based feedback control | Not started | |
-| P6 | Fault Injection Service: leak, stuck sensor, pump failure, delay, packet loss | Not started | |
+| P6 | Fault Injection Service: leak, stuck sensor, pump failure, delay, packet loss | In progress | Fault hooks in `services/simulator/simulator/model.py`; relay v0 in `services/network_impairment/` |
 | P7 | InfluxDB storage of telemetry, twin state and alerts | Not started | |
 | P8 | Node-RED dashboard: level, pump state, twin deviation, alerts | Not started | |
 | P9 | Automatic detection of leak, stuck sensor and pump failure | Not started | |
@@ -92,7 +92,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 ## 4. Role Sections
 
 ### Role A – Simulation & Fault (Hatice Kılıçer)
-- **Current phase / step:** Phase 0 closed; next: Phase 1 simulator and literature
+- **Current phase / step:** Phase 1 · Step 1.6 (simulator and relay v0 in review, PR #3)
 - **Done:**
   - Repository skeleton, `.gitattributes`, `.gitignore`, `README.md`
   - `CONTRACT.md` v0.1 draft and `config/tank_params.yaml`
@@ -100,8 +100,12 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - `samples/` (8 files) and `tools/mock_publisher.py`
   - `PROGRESS.md`, `DECISIONS.md`, pull request and issue templates
   - Phase 0 pull request #1 approved by B and C and merged
-- **Next:** Phase 1 simulator (`feature/a-simulator`); literature references (`feature/a-references`)
-- **Blocked by:** None
+  - Literature review: 5 sources in `report/sections/related_work_A.md` and `report/references.bib` (PR #2)
+  - Simulator service: validated config, tank and sensor models with fault hooks, MQTT loop (`tank/telemetry/raw`, `tank/groundtruth`, `pump/command`), 38 unit tests, Docker image
+  - Network impairment relay v0 (pass-through), 6 unit tests, Docker image
+  - `compose.dev.yml` overlay and service READMEs with a compose snippet for Role C
+- **Next:** Phase 2 full control-cycle validation with the control service (B); Phase 3 fault injection service
+- **Blocked by:** Role C adding `simulator` and `network_impairment` to `docker-compose.yml` (snippet in `services/simulator/README.md`)
 - **References added:** 5 / 3 (`report/references.bib`, `report/sections/related_work_A.md`)
 
 ### Role B – Twin & Control (Esma)
