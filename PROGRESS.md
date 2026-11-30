@@ -118,10 +118,17 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 - **References added:** 5 / 3 (`report/references.bib`, `report/sections/related_work_A.md`)
 
 ### Role B – Twin & Control (Esma)
-- **Current phase / step:** Phase 0 · reviewing `CONTRACT.md`
+- **Current phase / step:** Phase 1 · Step 1.6 (control and twin services in review)
 - **Done:**
-- **Next:**
-- **Blocked by:**
+  - Phase 0: `CONTRACT.md` v0.1 reviewed and approved; D-009 (control input) decided
+  - Reviews: PR #3 and PR #4 approved; D-014, D-016, D-017 and D-020 accepted; state error target for S0 agreed (MAE < 1 cm, max < 3 cm)
+  - Control service (`services/control/`): hysteresis on the measured level, thresholds from `config/tank_params.yaml`, one command per switch with retry after 5 s, D-014 settings
+  - Twin service (`services/twin/`): Euler prediction with nominal inflow, commanded pump state and measured outflow; residual, `seq` gap counting, restart detection, `sync_lag_ms`; publishes `twin/state` (CONTRACT 3.4)
+  - 54 unit tests (control 30, twin 24), including a replay of `samples/` and a step-by-step check of the model against `samples/groundtruth.jsonl`
+  - Hash-locked Docker images for both services (D-017); both containers tested together on `wt-iot-net` with mock telemetry
+  - Closed-loop test on the host with the simulator and relay v0: control switched the pump ON at 0.5992 m and the level rose at about 6 mm/s
+- **Next:** Phase 2 state correction for the twin (method recorded in `DECISIONS.md`) and the 30-minute S0 run; review D-021; literature references
+- **Blocked by:** Role C adding `control` and `twin` to `docker-compose.yml` (snippets in `services/control/README.md` and `services/twin/README.md`)
 - **References added:** 0 / 3
 
 ### Role C – Infrastructure, Data & Visualization (Ceyda)
