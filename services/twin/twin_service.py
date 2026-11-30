@@ -46,6 +46,8 @@ class TankParams:
     height_m: float
     inflow_nominal_m3s: float
     pump_flow_m3s: float
+    level_noise_std_m: float
+    outflow_noise_std_m3s: float
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,14 @@ class Telemetry:
     pump_state: str
 
 
+@dataclass(frozen=True)
+class PumpCommand:
+    """A pump command with its publish time (epoch ms)."""
+
+    ts: int
+    command: str
+
+
 
 
 def load_tank_params(path: Path) -> TankParams:
@@ -68,15 +78,20 @@ def load_tank_params(path: Path) -> TankParams:
         config = yaml.safe_load(handle)
     tank = config["tank"]
     flows = config["flows"]
+    sensor = config["sensor"]
     params = TankParams(
         tank_id=str(tank["tank_id"]),
         area_m2=float(tank["area_m2"]),
         height_m=float(tank["height_m"]),
         inflow_nominal_m3s=float(flows["inflow_nominal_m3s"]),
         pump_flow_m3s=float(flows["pump_flow_m3s"]),
+        level_noise_std_m=float(sensor["level_noise_std_m"]),
+        outflow_noise_std_m3s=float(sensor["outflow_noise_std_m3s"]),
     )
     if params.area_m2 <= 0 or params.height_m <= 0:
         raise ValueError("area_m2 and height_m must be positive")
+    if params.level_noise_std_m < 0 or params.outflow_noise_std_m3s < 0:
+        raise ValueError("sensor noise standard deviations must be >= 0")
     return params
 
 
@@ -125,8 +140,8 @@ def parse_telemetry(payload: bytes) -> Telemetry | None:
     )
 
 
-def parse_pump_command(payload: bytes) -> str | None:
-    """Return 'ON' or 'OFF' from a pump/command payload, or None if invalid."""
+def parse_pump_command(payload: bytes) -> PumpCommand | None:
+    """Return the command and its ts from a pump/command payload, or None."""
     try:
         message = json.loads(payload)
     except ValueError:
@@ -134,7 +149,10 @@ def parse_pump_command(payload: bytes) -> str | None:
     if not isinstance(message, dict):
         return None
     command = message.get("command")
-    return command if command in PUMP_STATES else None
+    ts = message.get("ts")
+    if command not in PUMP_STATES or not _is_integer(ts):
+        return None
+    return PumpCommand(ts=ts, command=command)
 
 
 def predict_level(
@@ -152,20 +170,81 @@ def predict_level(
 
 
 class TwinService:
-    """Keeps the twin state and turns telemetry into twin/state messages."""
+    """Keeps the twin state and turns telemetry into twin/state messages.
+
+    The level estimate is corrected with a scalar Kalman filter (D-024): the
+    prediction variance grows with the elapsed time, the measurement variance
+    is the sensor noise, and the gain follows from both.
+    """
 
     def __init__(self, params: TankParams) -> None:
         self.params = params
         self.seq = 0
-        self.commanded_pump: str | None = None
         self.last_seq: int | None = None
         self.last_ts: int | None = None
         self.level_est: float | None = None
+        self.level_var = 0.0
+        self.last_gain = 1.0
         self.missed_since_publish = 0
+        self.pump_state: str | None = None
+        self.pump_events: list[PumpCommand] = []
+        self.measurement_var = params.level_noise_std_m**2
+        self.process_var_per_s2 = (params.outflow_noise_std_m3s / params.area_m2) ** 2
 
-    def handle_pump_command(self, command: str) -> None:
-        """Record the latest commanded pump state."""
-        self.commanded_pump = command
+    def handle_pump_command(self, command: PumpCommand) -> None:
+        """Queue a pump switch at the time it was commanded."""
+        self.pump_events.append(command)
+        self.pump_events.sort(key=lambda event: event.ts)
+
+    def pump_segments(
+        self, start_ms: int, end_ms: int, reported_state: str
+    ) -> list[tuple[float, bool]]:
+        """Split (start, end] into (duration_s, pump_on) pieces at pump switches."""
+        state = self.pump_state or reported_state
+        segments: list[tuple[float, bool]] = []
+        cursor = start_ms
+        pending: list[PumpCommand] = []
+        for event in self.pump_events:
+            if event.ts >= end_ms:
+                pending.append(event)
+                continue
+            if event.ts > cursor:
+                segments.append(((event.ts - cursor) / 1000.0, state == "ON"))
+                cursor = event.ts
+            state = event.command
+            self.pump_state = state
+        segments.append(((end_ms - cursor) / 1000.0, state == "ON"))
+        self.pump_events = pending
+        return segments
+
+    def predict(self, telemetry: Telemetry) -> float:
+        """Advance the estimate from the last telemetry to this one."""
+        level = self.level_est
+        for duration_s, pump_on in self.pump_segments(
+            self.last_ts, telemetry.ts, telemetry.pump_state
+        ):
+            level = predict_level(
+                level, duration_s, pump_on, telemetry.outflow_m3s, self.params
+            )
+        return level
+
+    def correct(self, level_pred: float, level_measured: float, dt_s: float) -> None:
+        """Kalman update of the level estimate and its variance."""
+        prior_var = self.level_var + self.process_var_per_s2 * dt_s**2
+        total_var = prior_var + self.measurement_var
+        gain = prior_var / total_var if total_var > 0 else 1.0
+        estimate = level_pred + gain * (level_measured - level_pred)
+        self.level_est = min(max(estimate, 0.0), self.params.height_m)
+        self.level_var = (1.0 - gain) * prior_var
+        self.last_gain = gain
+
+    def reset(self, telemetry: Telemetry) -> None:
+        """Initialise the twin from one measurement."""
+        if self.last_ts is not None:
+            self.pump_segments(self.last_ts, telemetry.ts, telemetry.pump_state)
+        self.level_est = telemetry.level_m
+        self.level_var = self.measurement_var
+        self.last_gain = 1.0
 
     def handle_telemetry(self, telemetry: Telemetry, now_ms: int) -> dict | None:
         """Update the twin with one telemetry message and return twin/state."""
@@ -184,20 +263,14 @@ class TwinService:
                 self.missed_since_publish += telemetry.seq - self.last_seq - 1
 
         if self.level_est is None or self.last_ts is None:
+            self.reset(telemetry)
             level_pred = telemetry.level_m
         else:
+            level_pred = self.predict(telemetry)
             dt_s = (telemetry.ts - self.last_ts) / 1000.0
-            pump_state = self.commanded_pump or telemetry.pump_state
-            level_pred = predict_level(
-                self.level_est,
-                dt_s,
-                pump_state == "ON",
-                telemetry.outflow_m3s,
-                self.params,
-            )
+            self.correct(level_pred, telemetry.level_m, dt_s)
 
         residual = telemetry.level_m - level_pred
-        self.level_est = telemetry.level_m
         self.last_seq = telemetry.seq
         self.last_ts = telemetry.ts
 
@@ -229,7 +302,7 @@ def handle_message(service: TwinService, topic: str, payload: bytes) -> dict | N
             log.warning("Ignored invalid message on %s", topic)
             return None
         service.handle_pump_command(command)
-        log.info("Pump command received: %s", command)
+        log.info("Pump command received: %s (ts=%d)", command.command, command.ts)
         return None
     telemetry = parse_telemetry(payload)
     if telemetry is None:
@@ -238,7 +311,7 @@ def handle_message(service: TwinService, topic: str, payload: bytes) -> dict | N
     return service.handle_telemetry(telemetry, int(time.time() * 1000))
 
 
-def log_twin_state(state: dict) -> None:
+def log_twin_state(state: dict, gain: float) -> None:
     """Log telemetry gaps and a periodic summary of the twin state."""
     if state["missed_messages"]:
         log.warning(
@@ -249,11 +322,12 @@ def log_twin_state(state: dict) -> None:
     if state["seq"] % 10 == 0:
         log.info(
             "seq=%d telemetry_seq=%d level_est=%.4f m residual=%+.4f m "
-            "sync_lag=%d ms",
+            "gain=%.3f sync_lag=%d ms",
             state["seq"],
             state["telemetry_seq"],
             state["level_est_m"],
             state["residual_m"],
+            gain,
             state["sync_lag_ms"],
         )
 
@@ -267,7 +341,7 @@ def make_message_handler(service: TwinService) -> runtime.MessageHandler:
             return
         encoded = json.dumps(state, separators=(",", ":"), allow_nan=False)
         client.publish(TWIN_STATE_TOPIC, encoded, qos=TWIN_STATE_QOS)
-        log_twin_state(state)
+        log_twin_state(state, service.last_gain)
 
     return on_message
 

@@ -26,6 +26,7 @@
 | D-018 | 2026-11-30 | InfluxDB 2.7 as the time-series database | Proposed | C |
 | D-019 | 2026-11-30 | Data model written by `influx_writer` | Proposed | C |
 | D-020 | 2026-11-30 | SonarCloud runs on every pull request but does not block merging | Proposed | All |
+| D-024 | 2026-11-30 | Twin state correction: scalar Kalman filter with pump-switch timing | Proposed | B |
 
 ---
 
@@ -172,3 +173,38 @@
 - **Context:** SonarQube Cloud analyses every pull request and reports a quality gate. A false positive close to the submission deadline should not lock `main`. *(Note: D-018 and D-019 are reserved by Role C for InfluxDB decisions.)*
 - **Decision (proposed by C, agreed by A):** The analysis runs on every pull request, but it is not a required status check in `protect-main`. Every finding is either fixed in the same pull request or explained in the pull request with a justification (for example, a security hotspot marked *Safe* in SonarQube Cloud with its reason).
 - **Consequences:** Code quality stays visible and reviewed without blocking merges. Requires acceptance by B.
+
+## D-024 – Twin state correction: scalar Kalman filter with pump-switch timing
+
+- **Context:** In Phase 1 the twin set its estimate to the measurement (`level_est = level_measured`). The estimate therefore carried the full sensor noise (5 mm), and the residual carried the noise of two measurements (σ ≈ √2 · 5 mm; noted by A in the PR #6 review). A fault such as a leak was also absorbed into the estimate at every step, so it appeared in the residual only with its per-step size (about 2 mm against about 7 mm of noise). *(D-021 to D-023 are used on Role A's open network branch.)*
+- **Alternatives:**
+
+| Option | Description | Advantages | Disadvantages |
+|---|---|---|---|
+| (a) No correction | `level_est = level_measured` (Phase 1) | Simplest | Estimate as noisy as the sensor; faults absorbed |
+| (b) Complementary blend, hand-tuned gain | `level_est = level_pred + K · residual` with a chosen constant `K` | Simple | No justification for the value of `K`; same `K` after a telemetry gap as in steady state |
+| (c) Steady-state Kalman gain | As (b), `K` computed once from the noise parameters | Justified value | Slow convergence after start and after gaps |
+| (d) Scalar Kalman filter [B3] | Prediction variance grows with the elapsed time, gain recomputed for every message | Justified gain; fast start; trusts the measurement more after lost messages | Three more lines than (c) |
+
+- **Decision:** Option (d). The twin keeps the estimate `x` and its variance `P`. For each telemetry message after `Δt` seconds:
+  - Prediction: `x⁻` from the mass balance (unchanged from Phase 1), `P⁻ = P + q · Δt²` with `q = (outflow_noise_std_m3s / area_m2)²`, because the only uncertain model input is the measured outflow.
+  - Update: `K = P⁻ / (P⁻ + r)` with `r = level_noise_std_m²`; `x = x⁻ + K · (z − x⁻)`; `P = (1 − K) · P⁻`.
+  - Both variances come from `config/tank_params.yaml` (`sensor` section); no new parameter is introduced. With the v0.1 values the gain converges to **K ≈ 0.039**.
+  - `residual_m` keeps its contract definition `z − x⁻` (CONTRACT 3.4).
+- **Pump-switch timing (addition):** the twin stores each `pump/command` with its `ts` and splits the prediction at that time, so a switch inside a telemetry gap is applied only to the part of the interval after the command. Without this, a switch during lost messages was applied to the whole gap.
+- **Development evidence** (not a reported result): `services/twin/dev/closed_loop_eval.py` runs Role A's tank and sensor models, the control service and the twin in one process for 1800 s with seed 42 (outside scenario set v1, as allowed by D-016). The leak column is the mean residual over the leak window 300–600 s (2 L/s, 30 s ramp, `--leak 300 600`).
+
+| Variant | Command option | MAE of `\|h_true − level_est_m\|` | Max | Residual σ | Mean residual during the leak |
+|---|---|---|---|---|---|
+| (a) No correction | `--fixed-gain 1` | 4.1 mm | 17.8 mm | 7.4 mm | −1.9 mm |
+| (b) Hand-tuned gain | `--fixed-gain 0.1` | 0.9 mm | 3.7 mm | 5.3 mm | −18.6 mm |
+| (c) Steady-state gain | `--fixed-gain 0.0392` | 0.8 mm | 5.6 mm | 5.2 mm | −44.7 mm |
+| **(d) Kalman** | *(default)* | **0.8 mm** | **3.3 mm** | **5.2 mm** | **−44.7 mm** |
+
+  With 10 % telemetry loss (`--loss 0.1`), (d) reached MAE 1.0 mm and max 4.2 mm; applying each pump command to the whole next interval instead (`--loss 0.1 --ignore-switch-time`) gave max 28.7 mm. A live MQTT run of 120 s with the simulator and relay v0 gave MAE 0.87 mm and max 2.3 mm.
+- **Consequences:**
+  - The S0 state error target of D-021 (MAE < 1 cm, max < 3 cm) is expected to be met with a large margin; it is confirmed in the Phase 2 S0 run.
+  - During an unmodelled fault the estimate follows the model, so it drifts away from the true level (about 5 cm during the S1 leak) while the residual grows. This is intended: the residual becomes the fault signal for Phase 3. State error is evaluated in fault-free runs only (D-021).
+  - A pump command that reaches the simulator after its next step (delay above about 1 s) is applied one step later than the twin assumes; this affects only the Phase 4 runs with large delays and is reported as a limitation.
+  - References: [B3] Kalman (1960) for the filter; [B6] Sayghe et al. (2026) for a Kalman-corrected twin of a water process whose innovation residual drives detection.
+
