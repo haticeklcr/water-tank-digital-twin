@@ -125,10 +125,14 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 - **References added:** 0 / 3
 
 ### Role C – Infrastructure, Data & Visualization (Ceyda)
-- **Current phase / step:** Phase 0 · reviewing `CONTRACT.md` and taking ownership of infrastructure files
+- **Current phase / step:** Phase 1 · Step 1.2 (InfluxDB storage) done; next Step 1.3
 - **Done:**
-- **Next:**
-- **Blocked by:**
+  - Phase 0 pull request #1 reviewed and approved; ownership of infrastructure files taken over (D-001)
+  - InfluxDB 2.7 added to `docker-compose.yml` with healthcheck and `.env`-based setup (D-018)
+  - `services/influx_writer/`: stores all nine contract topics, including `tank/telemetry/raw`; unit tests, hash-locked image (D-017), data model recorded (D-019)
+  - D-014 and D-017 accepted
+- **Next:** add `simulator`, `network_impairment` and `fault_injection` to `docker-compose.yml`; Node-RED live level dashboard; `ruff.toml`; state error and threshold violation script for Phase 2
+- **Blocked by:** None
 - **References added:** 0 / 3
 
 ---
@@ -138,3 +142,4 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | Date | Phase | Result | Notes |
 |---|---|---|---|
 | 2026-11-29 | 0 | OK | Mosquitto healthy; mock telemetry round trip OK; PR #1 approved by B and C |
+| 2026-11-30 | 1 | OK (mock data) | Mosquitto, InfluxDB and `influx_writer` up; 46 mock messages on `tank/telemetry`, `tank/telemetry/raw` and `alerts`: 45 written, 1 invalid message rejected, 0 write errors |
