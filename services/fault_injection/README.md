@@ -9,7 +9,7 @@ Replays an experiment scenario from `experiments/scenarios/` over MQTT. It is a 
 1. Loads and validates the scenario file (format: `experiments/scenarios/README.md`). Only files directly inside the scenarios folder are accepted. Invalid files are rejected before anything is published: events outside `(0, duration_s)`, unknown fault types or actions, a `STOP` without a matching `START`, two overlapping faults of the same type, duplicate seeds, or out-of-range network values.
 2. At `t = 0` publishes the scenario's network settings on `network/config` (retained).
 3. Publishes each event on `faults/control` at `t = at_s`, using an absolute schedule so that delays do not accumulate.
-4. Waits until `duration_s` and exits (or right after the last event with `--no-wait-end`).
+4. Waits until `duration_s` and exits (or right after the last event with `--no-wait-end`). Before exiting it waits up to 5 s until the broker has confirmed every published message (QoS 1), so a short run such as `--no-wait-end` on an S0 scenario still delivers its `network/config`.
 
 The simulator applies each fault at its next step and publishes the authoritative fault time on `faults/events` (D-007). The scenario seeds are logged for reference; the seed of a run is passed to the simulator through `RANDOM_SEED`.
 

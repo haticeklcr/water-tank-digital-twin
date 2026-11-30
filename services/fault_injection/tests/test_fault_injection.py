@@ -270,3 +270,45 @@ def test_stop_interrupts_the_scenario():
     runner = ScenarioRunner(scenario, publisher, clock=clock, wait=wait_then_stop)
     assert runner.run() == 0
     assert [m["topic"] for m in publisher.messages] == ["network/config"]
+
+
+class FakeInfo:
+    def __init__(self, published=True, error=None):
+        self.published = published
+        self.error = error
+        self.waited = None
+
+    def wait_for_publish(self, timeout=None):
+        self.waited = timeout
+        if self.error:
+            raise self.error
+
+    def is_published(self):
+        return self.published
+
+
+class InfoPublisher:
+    def __init__(self, infos):
+        self.infos = list(infos)
+
+    def publish(self, topic, payload, qos=0, retain=False):
+        return self.infos.pop(0)
+
+
+def test_wait_for_delivery_waits_for_every_message():
+    infos = [FakeInfo(), FakeInfo(), FakeInfo()]
+    clock = FakeClock()
+    scenario = load_scenario(SCENARIOS / "s1_leak.yaml")
+    runner = ScenarioRunner(scenario, InfoPublisher(infos), clock=clock, wait=clock.wait)
+    runner.run(wait_for_end=False)
+    assert runner.wait_for_delivery(5.0) is True
+    assert all(info.waited is not None for info in infos)
+
+
+@pytest.mark.parametrize("info", [FakeInfo(published=False), FakeInfo(error=RuntimeError("not connected"))])
+def test_wait_for_delivery_reports_unconfirmed_message(info):
+    clock = FakeClock()
+    scenario = load_scenario(SCENARIOS / "s0_baseline.yaml")
+    runner = ScenarioRunner(scenario, InfoPublisher([info]), clock=clock, wait=clock.wait)
+    runner.run(wait_for_end=False)
+    assert runner.wait_for_delivery(1.0) is False

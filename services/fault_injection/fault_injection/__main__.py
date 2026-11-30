@@ -24,6 +24,8 @@ from fault_injection.scenario import (
 
 log = logging.getLogger("fault_injection")
 
+DELIVERY_TIMEOUT_S = 5.0
+
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Replay an experiment scenario over MQTT.")
@@ -138,8 +140,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         runner.run(wait_for_end=not args.no_wait_end)
     finally:
-        client.loop_stop()
+        if not runner.wait_for_delivery(DELIVERY_TIMEOUT_S):
+            log.warning("Not every message was confirmed by the broker within %.0f s", DELIVERY_TIMEOUT_S)
         client.disconnect()
+        client.loop_stop()
     return 0
 
 

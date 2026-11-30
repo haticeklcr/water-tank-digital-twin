@@ -69,6 +69,26 @@ docker restart wt-network-impairment
 
 The empty message deletes the retained value; the relay logs it as an ignored message and the restart reloads the initial settings.
 
+## Live validation (D-022, Step 4.5)
+
+`validation/measure.py` checks the running relay against the acceptance criteria of D-022. It only observes MQTT traffic (`tank/telemetry/raw`, `tank/telemetry`, `network/config`); the network settings are set by the `fault_injection` service with the S0 scenario of each level (`s0_baseline.yaml`, `n1_s0_baseline.yaml`, `n2_s0_baseline.yaml`). Messages are paired by `seq`, and the delay of a message is the difference of its two arrival times at the observer, so no clock synchronization is needed.
+
+| Phase | Settings | Checks |
+|---|---|---|
+| `baseline` | 0 ms, 0 ms, 0 % | order, zero loss, p95 delay ≤ 20 ms (its mean is the baseline for the other phases) |
+| `n1`, `n2` | N1, N2 (D-023) | order; loss within ±3 binomial standard deviations; mean delay above baseline within ±10 ms of `delay_ms`; every sample within [`delay_ms − jitter_ms − 5`, `delay_ms + jitter_ms + 20`] ms above baseline |
+| `switch` | baseline, then N2 during the run | messages before the switch pass through; the first message after the switch, and every later one, is delayed by at least `delay_ms − jitter_ms − 5` ms |
+
+With the broker, relay and simulator running (about 33 minutes with the default 600 s per phase):
+
+```powershell
+Set-Location services\network_impairment
+$env:MQTT_PORT = "11883"
+..\..\.venv\Scripts\python.exe -m validation.measure
+```
+
+Per-message CSV files and `summary.json` are written to `experiments/results/relay_validation_<UTC time>/` (not committed). At the end the tool restores the normal network settings.
+
 ## Tests
 
 ```powershell
