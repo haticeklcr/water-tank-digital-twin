@@ -79,6 +79,7 @@ class RuntimeSettings:
     client_id: str
     config_path: Path
     log_level: str
+    duration_s: float
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "RuntimeSettings":
@@ -86,12 +87,20 @@ class RuntimeSettings:
         port_text = source.get("MQTT_PORT", "1883")
         if not port_text.isdigit():
             raise ValueError(f"MQTT_PORT must be an integer, got '{port_text}'")
+        duration_text = source.get("SIM_DURATION_S", "0")
+        try:
+            duration_s = float(duration_text)
+        except ValueError as exc:
+            raise ValueError(f"SIM_DURATION_S must be a number, got '{duration_text}'") from exc
+        if duration_s < 0:
+            raise ValueError("SIM_DURATION_S must be >= 0 (0 means run until stopped)")
         return cls(
             mqtt_host=source.get("MQTT_HOST", "localhost"),
             mqtt_port=int(port_text),
             client_id=source.get("MQTT_CLIENT_ID", "simulator"),
             config_path=Path(source.get("CONFIG_PATH", "/app/config/tank_params.yaml")),
             log_level=source.get("LOG_LEVEL", "INFO").upper(),
+            duration_s=duration_s,
         )
 
 
