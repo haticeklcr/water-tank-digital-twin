@@ -23,6 +23,8 @@
 | D-015 | 2026-11-30 | Role A services run through a compose overlay until Role C integrates them | Accepted | A, C |
 | D-016 | 2026-11-30 | Fault scenario set v1 frozen; separate calibration and evaluation seeds | Accepted | A, B |
 | D-017 | 2026-11-30 | Docker images install hash-locked, pre-built wheels only | Accepted | A, all |
+| D-018 | 2026-11-30 | InfluxDB 2.7 as the time-series database | Proposed | C |
+| D-019 | 2026-11-30 | Data model written by `influx_writer` | Proposed | C |
 | D-020 | 2026-11-30 | SonarCloud runs on every pull request but does not block merging | Accepted | All |
 | D-021 | 2026-11-30 | Measurable objectives fixed before evaluation runs | Proposed | A, B |
 | D-022 | 2026-11-30 | Network impairment model of the relay | Proposed | A, C |
@@ -142,6 +144,33 @@
 - **Context:** SonarCloud flagged the Dockerfiles of PR #3: dependencies were pinned by version but not locked by content, and pip could build packages from source and run their setup scripts.
 - **Decision (applied to Role A services, proposed for all):** Each service keeps `requirements.txt` for local development and adds `requirements.lock` with SHA-256 hashes of the Linux CPython 3.12 wheels (x86_64 and aarch64). Images run `pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.lock`; a hash mismatch stops the build.
 - **Consequences:** Images are reproducible and protected against tampered packages. When a dependency changes, both files must be updated; the regeneration steps are in `services/simulator/README.md`. Accepted by C and B on 2026-11-30 (B: PR #4 review). Role B adds `requirements.lock` files for `twin` and `control` in her Phase 1 pull request.
+
+## D-018 – InfluxDB 2.7 as the time-series database
+
+- **Context:** Every contract topic must be stored for the dashboard history and for the evaluation in Phase 5. InfluxData announced that the `latest` tag of the official InfluxDB Docker image moves from InfluxDB 2 to InfluxDB 3 Core. The announced date differs between sources: 27 May 2026 in the community announcement (https://community.influxdata.com/t/influxdb-docker-latest-tag-is-changing-to-influxdb-3-core/58254) and 15 September 2026 on the documentation home page (https://docs.influxdata.com/). On 30 November 2026 Docker Hub (https://hub.docker.com/_/influxdb) still listed `latest` among the v2 tags. Because the target of `latest` can change at any time, the major version has to be chosen and pinned explicitly.
+- **Alternatives:**
+
+| Option | Advantages | Disadvantages |
+|---|---|---|
+| (a) InfluxDB 2.7 (`influxdb:2.7`) | Single container with a built-in web UI; automatic first-time setup through `DOCKER_INFLUXDB_INIT_*` variables; mature Python client and Node-RED nodes; no limit on querying historical ranges | Previous generation; queries in Flux or InfluxQL instead of SQL |
+| (b) InfluxDB 3 Core (`influxdb:3-core`) | Current generation; SQL queries | Needs a separate container (InfluxDB 3 Explorer) for a UI; token created by a manual command; long historical range queries are an Enterprise feature; fewer client examples |
+
+- **Decision:** Option (a). The image tag is pinned to `influxdb:2.7`. User, organization (`n22`), bucket (`water_tank`, infinite retention) and API token are created on first start from the local `.env` (D-003, D-013). A healthcheck (`influx ping`) lets dependent services wait with `condition: service_healthy`.
+- **Consequences:** One extra container with a UI for inspecting raw data during development. The values in `.env.example` are local development credentials and are listed as a security limitation in the report. The setup variables only apply to an empty data volume; changing them later requires `docker compose down -v`, which deletes all stored data.
+
+## D-019 – Data model written by `influx_writer`
+
+- **Context:** Metrics in Phase 5 (state error, synchronization lag, message loss, detection time, false alarms) are computed from the stored data, so the mapping from MQTT messages to InfluxDB points must be fixed before experiments start. InfluxDB fixes the type of a field when it is first written, and two points with the same measurement, tag set and timestamp overwrite each other.
+- **Decision:** `influx_writer` subscribes to all nine topics of `CONTRACT.md` Section 2 with the contract QoS and maps each message to one point:
+  - **Measurement:** topic with `/` replaced by `_` (`tank/telemetry/raw` → `tank_telemetry_raw`).
+  - **Time:** `ts × 10⁶ + (seq mod 10⁶)` in nanoseconds. Truncating to milliseconds returns the payload `ts` exactly; the offset prevents two messages with the same `ts` (e.g. two alerts in the same millisecond) from overwriting each other.
+  - **Tags:** string values of `schema_version`, `source`, `tank_id`, `type`, `state`, `severity`, `event`, `action`, `command`, `reason`, `health`, `fault_id`.
+  - **Fields:** every other payload field, plus `received_ts` (writer receive time, epoch ms).
+  - **Types:** top-level `seq`, `missed_messages` and keys ending in `_seq`, `_ts`, `_ms`, `_count` are integers; every other number is a float. Booleans and strings are kept.
+  - **Nested objects and lists:** `evidence` and `params` are flattened with `_` (values always float); lists of strings are joined with `,` and counted in `<key>_count` (`active_faults`, `active_faults_count`).
+  - **Invalid messages:** invalid JSON, non-finite numbers or a missing envelope field are logged, counted and skipped.
+- **Alternatives considered:** Storing the raw JSON payload as one string field (simple, but every query would need to parse JSON); using `seq` as a tag (avoids overwrites, but creates one series per message).
+- **Consequences:** `tank_telemetry_raw` and `tank_telemetry` can be compared by `seq` to measure message loss, and `received_ts − ts` gives the delivery delay. Unknown fields are stored without code changes. The retained `network/config` message is delivered again when the writer reconnects; it has the same `ts` and `seq`, so it overwrites the existing point and only `received_ts` changes, which is why metrics use `ts` for this measurement. Details and the full topic table are in `services/influx_writer/README.md`.
 
 ## D-020 – SonarCloud runs on every pull request but does not block merging
 

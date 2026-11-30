@@ -72,10 +72,17 @@ water-tank-digital-twin/
 git clone https://github.com/haticeklcr/water-tank-digital-twin.git
 cd water-tank-digital-twin
 cp .env.example .env
-docker compose up -d
+docker compose up -d --build
 docker compose ps
 ```
-The broker is ready when `wt-mosquitto` shows `(healthy)`. Further services are added in Phase 1.
+The stack is ready when `wt-mosquitto` and `wt-influxdb` show `(healthy)` and `wt-influx-writer` is `Up`. Further services are added during Phase 1.
+
+| Service | Address on the host | Notes |
+|---|---|---|
+| Mosquitto | `localhost:<MQTT_PORT>` (default `1883`) | Anonymous access, development only |
+| InfluxDB UI | `http://localhost:<INFLUX_PORT>` (default `8086`) | Log in with `INFLUX_ADMIN_USER` / `INFLUX_ADMIN_PASSWORD` from `.env`; data is in bucket `water_tank` |
+
+Every MQTT message is stored in InfluxDB by `influx_writer`; the data model is described in `services/influx_writer/README.md`.
 
 ### Developer tools (mock data)
 Each member can develop against contract-compliant sample data without waiting for other services.
@@ -107,6 +114,9 @@ Useful options: `--rate <msgs/s>`, `--count <n>`, `--loop`, `--keep-original` (d
 |---|---|---|
 | `failed to connect to the docker API ... dockerDesktopLinuxEngine` | Docker Desktop is not running | Start Docker Desktop and wait until the engine status is *running* |
 | `ports are not available ... 0.0.0.0:1883 ... forbidden by its access permissions` (Windows) | Port 1883 falls inside a range reserved by Hyper-V/WSL (`netsh interface ipv4 show excludedportrange protocol=tcp`) | Set a free port in your local `.env`, e.g. `MQTT_PORT=11883`, then `docker compose down` and `docker compose up -d`. Only your machine is affected; containers still use `mosquitto:1883`. |
+| `ports are not available ... 8086` | Port 8086 is in use or reserved | Set `INFLUX_PORT=18086` in your local `.env` and open `http://localhost:18086` |
+| `Set INFLUX_TOKEN in .env` (or another `INFLUX_*` variable) | Local `.env` was created from an older `.env.example` | Copy the new variables from `.env.example` into `.env` |
+| InfluxDB rejects the login or token after `.env` was changed | Setup values only apply to an empty data volume | `docker compose down -v` (**deletes all stored data**), then `docker compose up -d` |
 | Docker uses too much disk space | Unused images and build cache | `docker system prune -f` and `docker builder prune -f` |
 
 ## Evaluation Metrics
