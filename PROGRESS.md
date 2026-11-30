@@ -41,15 +41,15 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | P1 | End-to-end pipeline: sensing (simulated), connectivity (MQTT), processing (twin, control), visualization/actuation (dashboard, virtual pump) | In progress | `CONTRACT.md` (PR #1); simulator → relay → `tank/telemetry` (PR #3); control service tested by B against the simulator |
 | P2 | Containerized, reproducible deployment with Docker Compose | In progress | Mosquitto in `docker-compose.yml` (PR #1); Role A Dockerfiles and `services/simulator/compose.dev.yml` (PR #3, PR #4); hash-locked images (D-017, accepted by all) |
 | P3 | Tank Simulator Service publishing telemetry every second | Done | `services/simulator/` (PR #3); 58 unit tests (PR #4) |
-| P4 | Digital Twin Service comparing its model with incoming readings | Not started | |
-| P5 | Control Service with hysteresis-based feedback control | Not started | |
-| P6 | Fault Injection Service: leak, stuck sensor, pump failure, delay, packet loss | In progress | Leak, stuck sensor, pump failure: `services/fault_injection/`, `services/simulator/simulator/faults.py` (PR #4). Delay and loss: Phase 4, relay v1 in `services/network_impairment/` (D-022) |
-| P7 | InfluxDB storage of telemetry, twin state and alerts | Not started | |
+| P4 | Digital Twin Service comparing its model with incoming readings | In progress | `services/twin/` Phase 1 version: prediction, residual, gap counting, `sync_lag_ms` (PR #6) |
+| P5 | Control Service with hysteresis-based feedback control | In progress | `services/control/` (PR #6); 30-minute S0 run pending |
+| P6 | Fault Injection Service: leak, stuck sensor, pump failure, delay, packet loss | Done | Leak, stuck sensor, pump failure: `services/fault_injection/`, `services/simulator/simulator/faults.py` (PR #4). Delay, jitter and loss: relay v1 in `services/network_impairment/` (D-022), validated live (D-022, run 2) |
+| P7 | InfluxDB storage of telemetry, twin state and alerts | In progress | InfluxDB 2.7 and `services/influx_writer/` storing every contract topic (PR #5, D-018, D-019) |
 | P8 | Node-RED dashboard: level, pump state, twin deviation, alerts | Not started | |
 | P9 | Automatic detection of leak, stuck sensor and pump failure | Not started | |
-| P10 | Experiments under normal and degraded network conditions | In progress | Scenario set v1 S0–S3 with calibration and evaluation seeds (D-016, PR #4). Degraded network: Phase 4, scenarios N1–N3 (D-023) |
+| P10 | Experiments under normal and degraded network conditions | In progress | Scenario set v1 S0–S3 (D-016, PR #4) and network set v2 N1-S0 … N2-S3 with paired seeds (D-023); runs in Phase 5 |
 | P11 | Metric: state error between tank and twin | In progress | Ground truth on `tank/groundtruth` (D-004, PR #3); target in D-021; twin side: Role B |
-| P12 | Metric: synchronization lag | In progress | `seq`, `ts` and `sync_lag_ms` defined in `CONTRACT.md` §1 and §3.4; target in D-021. Phase 4: live measurement of relay delay (Step 4.5) |
+| P12 | Metric: synchronization lag | In progress | `sync_lag_ms` in `twin/state` (PR #6); relay delay measured live: N1 199.3 ms, N2 503.2 ms above baseline (D-022, run 2); end-to-end twin lag under N1 pending the integrated stack |
 | P13 | Metric: threshold violations (overflow, dry-run) | In progress | `overflow` and `dry_run` flags in `tank/groundtruth` (PR #3) |
 | P14 | Metric: fault detection time and false alarm rate | In progress | Authoritative fault times on `faults/events` (D-007, PR #4); targets in D-021; detection: Role B |
 | P15 | Final report: architecture, tech stack, design justification, result graphs, limitations | In progress | `report/sections/related_work_A.md`, `DECISIONS.md` |
@@ -71,10 +71,10 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | Problem Definition and Objectives | 10 | In progress | Measurable objectives proposed in D-021 (open issue 9) |
 | Literature and Technical Background | 15 | In progress | `report/references.bib`: 7 verified entries, all from Role A (5 cited, 2 backup); B and C pending (open issue 10) |
 | System Design and Methodology | 20 | In progress | `CONTRACT.md`, `DECISIONS.md`, tank model in `services/simulator/simulator/model.py`, `experiments/scenarios/README.md` |
-| Implementation or Reproduction | 25 | In progress | PR #1, #2, #3, #4 merged; unit tests: simulator 58, relay 6, fault injection 23; 4/4 scenario files valid; Docker images for all Role A services |
-| Experimental Evaluation | 15 | In progress | Scenario set v1 with separate calibration and evaluation seeds (D-016). Phase 4: network scenarios N1–N3 (D-023) and live validation of the relay (Step 4.5) |
+| Implementation or Reproduction | 25 | In progress | PR #1–#6 merged; unit tests: simulator 58, relay 40, fault injection 51, influx_writer 34, control 30, twin 24; 12/12 scenario files valid; Docker images for all services |
+| Experimental Evaluation | 15 | In progress | Scenario sets v1 and v2 with separate calibration and evaluation seeds (D-016, D-023); relay validated live against fixed acceptance criteria (D-022, run 2 passed, run 1 failure explained) |
 | Originality and Technical Contribution | 10 | In progress | Own tank model, fault injection pipeline and network impairment relay; twin model: Role B |
-| Final Presentation and Teamwork | 5 | In progress | Git history, pull request reviews (PR #1, #3, #4), this file |
+| Final Presentation and Teamwork | 5 | In progress | Git history, pull request reviews (PR #1, #3, #4, #5, #6), this file |
 
 ---
 
@@ -93,13 +93,14 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | 9 | Agree on measurable objectives: detection time per fault type, detection rate, false alarm rate, synchronization lag (proposal: D-021); fix them before any evaluation run | A, B | Open |
 | 10 | Literature: at least 3 verified references per member, 8–10 in total (current: A 5 + 2 backup, B 0, C 0) | B, C | Open |
 | 11 | Experiment runner: each run must start the simulator and the relay with the run seed (`RANDOM_SEED`) before the scenario is replayed; `fault_injection` only logs the seeds (raised by B in the PR #4 review) | A, C | Open (Phase 5) |
+| 12 | Accept D-021 (B), D-022 (C) and D-023 (A, B, C; amends D-016) | B, C | Open |
 
 ---
 
 ## 4. Role Sections
 
 ### Role A – Simulation & Fault (Hatice Kılıçer)
-- **Current phase / step:** Phase 4 · Step 4.1 (network model D-022); next: relay v1
+- **Current phase / step:** Phase 4 · Step 4.6 (Phase 4 pull request)
 - **Done:**
   - Repository skeleton, `.gitattributes`, `.gitignore`, `README.md`
   - `CONTRACT.md` v0.1 draft and `config/tank_params.yaml`
@@ -118,9 +119,12 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - SonarCloud findings of PR #3 fixed (D-017, `logging.exception`, split assertions)
   - Phase 3 PR #4 approved by B and merged; D-016, D-017 and D-020 accepted by B
   - Measurable objectives proposed (D-021, open issue 9); requirement traceability and phase status updated
-  - Network impairment model proposed (D-022)
-- **Next:** Phase 4 network model (D-022), relay v1 with delay, jitter and loss from `network/config`, relay healthcheck, network scenarios N1–N3 (D-023), live validation
-- **Blocked by:** Role C adding `simulator`, `network_impairment` and `fault_injection` to `docker-compose.yml` (snippets in the service READMEs)
+  - Relay v1 (D-022): Bernoulli loss, uniform jitter, order-preserving delay queue, seeded RNG, runtime settings from the retained `network/config`; heartbeat health check, simulator waits for a healthy relay; 40 unit tests
+  - Network scenario set v2 (D-023): S0–S3 at N1 and N2 with paired seeds; validator checks the seed rules and restricts scenario paths to the scenarios folder (SonarCloud finding of PR #4); fault injection waits for broker confirmation before exiting; 51 unit tests
+  - Live validation of the relay against D-022: run 1 (host observer) failed one check because of the host port forwarding, run 2 (observer in the Docker network) passed all 16 checks
+  - Reviews: PR #5 (InfluxDB, C) and PR #6 (control and twin, B) approved; Role C compose integration reviewed (relay needs the config mount for v1)
+- **Next:** delete `services/simulator/compose.dev.yml` once the Role A services are in `docker-compose.yml`; close Phase 4 with an end-to-end N1 run on the integrated stack (twin `sync_lag_ms`, message loss); experiment runner with run seeds (open issue 11, Phase 5)
+- **Blocked by:** Role C compose integration (relay config mount, then `service_healthy` for the relay)
 - **References added:** 5 / 3, plus 2 verified backups (`report/references.bib`, `report/sections/related_work_A.md`)
 
 ### Role B – Twin & Control (Esma)
@@ -157,3 +161,4 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 |---|---|---|---|
 | 2026-11-29 | 0 | OK | Mosquitto healthy; mock telemetry round trip OK; PR #1 approved by B and C |
 | 2026-11-30 | 1 | OK (mock data) | Mosquitto, InfluxDB and `influx_writer` up; 46 mock messages on `tank/telemetry`, `tank/telemetry/raw` and `alerts`: 45 written, 1 invalid message rejected, 0 write errors |
+| 2026-11-30 | 4 | FAIL, then OK | Relay validation against D-022 (600 s per phase): run 1 with the observer on the Windows host failed one of 16 checks (host port forwarding, see D-022); run 2 in the Docker network passed all 16 (`relay_validation_20261130T170505Z`) |

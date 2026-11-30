@@ -79,15 +79,18 @@ The empty message deletes the retained value; the relay logs it as an ignored me
 | `n1`, `n2` | N1, N2 (D-023) | order; loss within ±3 binomial standard deviations; mean delay above baseline within ±10 ms of `delay_ms`; every sample within [`delay_ms − jitter_ms − 5`, `delay_ms + jitter_ms + 20`] ms above baseline |
 | `switch` | baseline, then N2 during the run | messages before the switch pass through; the first message after the switch, and every later one, is delayed by at least `delay_ms − jitter_ms − 5` ms |
 
-With the broker, relay and simulator running (about 33 minutes with the default 600 s per phase):
+Run the observer inside the Docker network, with the broker, relay and simulator running (about 33 minutes with the default 600 s per phase). The relay image already contains the dependencies; the repository is mounted so that the tool can call `fault_injection` and write its results:
 
 ```powershell
-Set-Location services\network_impairment
-$env:MQTT_PORT = "11883"
-..\..\.venv\Scripts\python.exe -m validation.measure
+docker run --rm --network wt-iot-net `
+  -v "${PWD}:/repo" `
+  -w /repo/services/network_impairment `
+  -e MQTT_HOST=mosquitto -e MQTT_PORT=1883 `
+  wt-network-impairment:dev `
+  python -m validation.measure
 ```
 
-Per-message CSV files and `summary.json` are written to `experiments/results/relay_validation_<UTC time>/` (not committed). At the end the tool restores the normal network settings.
+Do not run the observer on the Windows host: the port forwarding of Docker Desktop delayed single raw messages by up to about 20 ms relative to the relay, which made delays look shorter than they were (D-022, run 1). Per-message CSV files and `summary.json` are written to `experiments/results/relay_validation_<UTC time>/` (not committed). At the end the tool restores the normal network settings.
 
 ## Tests
 

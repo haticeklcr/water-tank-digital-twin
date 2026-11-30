@@ -215,12 +215,24 @@
 
 - **Alternatives considered:** Gaussian jitter (unbounded, so it needs truncation, and `jitter_ms` would then mean a standard deviation instead of a range); burst loss with a Gilbert-Elliott model (more realistic for wireless links, but two extra parameters that the contract does not define; listed as a limitation); allowing reordering (not possible on a single TCP connection).
 - **Note on order:** Telemetry arrives once per second. With the planned jitter ranges (±50 ms and ±150 ms) two messages can never swap, so the order rule does not change the measured delay distribution. It only guarantees correct behaviour for larger jitter values.
-- **Validation (Step 4.5):** A host-side observer subscribes to both topics and pairs messages by `seq`. Delay is the difference of the two arrival times at the same observer, so no clock synchronization is needed. Each setting runs for 600 s. Acceptance:
+- **Validation (Step 4.5):** An observer subscribes to both topics and pairs messages by `seq`. Delay is the difference of the two arrival times at the same observer, so no clock synchronization is needed. Each setting runs for 600 s. Acceptance:
   - Order: `seq` on `tank/telemetry` never decreases.
   - Loss: the measured share of missing `seq` values lies within ±3 standard deviations of the binomial expectation, i.e. ±3·√(p(1−p)/n) (about ±2.7 percentage points for 5 % and ±3.7 for 10 % with n = 600).
   - Delay: mean delay minus the pass-through baseline lies within ±10 ms of `delay_ms`; every sample lies between `delay_ms − jitter_ms − 5` ms and `delay_ms + jitter_ms + 20` ms above the baseline.
   - Runtime change: a new `network/config` published during a run takes effect for the next telemetry message.
 - **Consequences:** The relay gains a dependency on PyYAML (same pinned version as the simulator) and reads `CONFIG_PATH` and `RANDOM_SEED` like the simulator (D-014). Because Mosquitto keeps retained messages on disk (`persistence true`), the last `network/config` survives restarts; scenario runs republish it at `t = 0`, and the relay README documents how to clear it. Requires acceptance by C.
+- **Live validation (Step 4.5, 2026-11-30):** Each phase ran for 600 s at 1 Hz on Docker Desktop for Windows with the tool in `services/network_impairment/validation/`, which sets the levels through `fault_injection` (S0 scenarios of each level) and only observes MQTT. One criterion was added for the pass-through baseline, which the list above did not cover: p95 delay ≤ 20 ms (the 95th percentile rather than the maximum, so that single scheduling spikes of the host do not decide the result).
+  - Run 1, observer on the Windows host (`localhost:11883`): 15 of 16 checks passed. N1 *delay range* failed: one of 564 samples was 140.0 ms above baseline (bound 145 ms). Root cause: relative to the 1 s publish grid, the observer received that raw message 18.7 ms later than its neighbours (host-side arrival spread −22.6 to +22.2 ms), so the delay was measured too short; the relay cannot release a message before its scheduled time. The thresholds were kept and the observer was moved into the Docker network.
+  - Run 2, observer in the `wt-iot-net` network (`relay_validation_20261130T170505Z`): all 16 checks passed; raw arrival spread p99 0.7 ms (N1) and 0.8 ms (N2).
+
+| Phase | Delivered / sent | Loss (expected ± tolerance) | Mean delay above baseline | Observed delay range |
+|---|---|---|---|---|
+| Baseline (0, 0, 0 %) | 600 / 600 | 0.00 % | baseline itself: p95 1.1 ms, max 48.8 ms | – |
+| N1 (200, 50, 5 %) | 572 / 600 | 4.67 % (5 ± 2.67) | 199.3 ms | 149.5–249.6 ms |
+| N2 (500, 150, 10 %) | 525 / 600 | 12.50 % (10 ± 3.67) | 503.2 ms | 349.7–649.4 ms |
+| Switch 0 → N2 during the run | – | – | first message after the switch 530.2 ms | all 56 later messages ≥ 353.2 ms |
+
+- **Observation:** the pass-through baseline showed isolated spikes up to 48.8 ms (44.8 ms before the switch) while its p95 stayed at 1.1 ms. Their source (relay, broker or Docker Desktop scheduling) was not isolated; this is listed as a limitation. The per-message data stay in `experiments/results/` (not committed) and can be shared on request.
 
 ## D-023 – Network scenario set v2: every fault scenario at two network levels, paired seeds
 

@@ -1,6 +1,6 @@
 """Live validation of the relay against the acceptance criteria of D-022.
 
-Run from services/network_impairment with the stack running (broker, relay, simulator):
+Run inside the Docker network with the stack running (broker, relay, simulator); see the README:
     python -m validation.measure [--phases baseline,n1,n2,switch] [--duration 600]
 
 Network settings are set by the fault_injection service (network block of the S0 scenario of each level),
