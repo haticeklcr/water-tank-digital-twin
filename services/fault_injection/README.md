@@ -41,6 +41,38 @@ $env:MQTT_PORT = "11883"
 | `MQTT_CLIENT_ID` | `fault_injection` | Must be unique on the broker; also used as `source` |
 | `LOG_LEVEL` | `INFO` | Log level |
 
+## Docker
+
+The image's entry point is `python -m fault_injection`; without arguments it validates `/app/experiments/scenarios`. The service has the compose profile `experiment`, so `docker compose up` does not start it; it is run as a one-shot job:
+
+```bash
+# Role A overlay (until Role C integrates the services)
+docker compose -f docker-compose.yml -f services/simulator/compose.dev.yml --profile experiment run --rm fault_injection
+docker compose -f docker-compose.yml -f services/simulator/compose.dev.yml --profile experiment run --rm fault_injection --scenario /app/experiments/scenarios/s1_leak.yaml
+```
+
+### Compose integration (for Role C)
+
+```yaml
+  fault_injection:
+    build: ./services/fault_injection
+    profiles:
+      - experiment
+    restart: "no"
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_CLIENT_ID: fault_injection
+      LOG_LEVEL: INFO
+    volumes:
+      - ./experiments:/app/experiments:ro
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - iot-net
+```
+
 ## Tests
 
 ```powershell

@@ -57,7 +57,7 @@ $env:MQTT_PORT = "11883"; $env:CONFIG_PATH = "..\..\config\tank_params.yaml"; $e
 
 ## Run in Docker (Role A development setup)
 
-`compose.dev.yml` adds this service and `network_impairment` on top of the main `docker-compose.yml` without modifying it:
+`compose.dev.yml` adds this service, `network_impairment` and `fault_injection` (profile `experiment`) on top of the main `docker-compose.yml` without modifying it:
 
 ```bash
 docker compose -f docker-compose.yml -f services/simulator/compose.dev.yml up -d --build
