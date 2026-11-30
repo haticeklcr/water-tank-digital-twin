@@ -86,9 +86,10 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | 2 | Choose the network impairment method (`DECISIONS.md` D-008) | A, C | Closed |
 | 3 | Decide the control input: measured level or twin estimate (`DECISIONS.md` D-009) | B | Closed |
 | 4 | Set the final submission and presentation date | All | Open |
-| 5 | Shared ruff configuration at the repository root (suggested by B in PR #3) | C or A | Open |
-| 6 | Decide whether the SonarCloud quality gate is required for every pull request | All | Open |
-| 7 | Accept D-014 (C), D-016 (B) and D-017 (B, C) | B, C | Open |
+| 5 | Shared ruff configuration at the repository root (suggested by B in PR #3) | C | In progress |
+| 6 | Decide whether the SonarCloud quality gate is required for every pull request | All | Closed (D-020) |
+| 7 | Accept D-016, D-017 and D-020 | B | Open |
+| 8 | Agree on a state error target for the twin (Phase 2 DoD; proposal: MAE < 1 cm, max < 3 cm) | B | Open |
 
 ---
 

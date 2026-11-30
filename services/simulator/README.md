@@ -59,6 +59,28 @@ $env:MQTT_PORT = "11883"; $env:CONFIG_PATH = "..\..\config\tank_params.yaml"; $e
 
 Images install only pre-built wheels listed with SHA-256 hashes in `requirements.lock` (`pip install --require-hashes --only-binary=:all:`). `requirements.txt` is used for local development. When a dependency changes, both files must be updated (D-017).
 
+### Regenerating `requirements.lock`
+
+Run from the service folder (PowerShell; the same `pip` options work on macOS/Linux). All packages, including transitive dependencies, must be pinned in `requirements.txt`, because the download uses `--no-deps`.
+
+```powershell
+$py = "..\..\.venv\Scripts\python.exe"
+$wheels = Join-Path $env:TEMP "wheels-lock"
+Remove-Item $wheels -Recurse -Force -ErrorAction SilentlyContinue
+foreach ($platform in "manylinux2014_x86_64", "manylinux2014_aarch64") {
+  & $py -m pip download --no-deps --only-binary=:all: --python-version 3.12 --implementation cp --abi cp312 --platform $platform -r requirements.txt -d $wheels
+}
+& $py -m pip hash (Get-ChildItem $wheels -Filter *.whl).FullName
+```
+
+Write each package as `name==version \` followed by one `--hash=sha256:...` line per printed hash (a pure-Python wheel appears once, a compiled package once per platform). Then verify that the lock file resolves for both platforms:
+
+```powershell
+foreach ($platform in "manylinux2014_x86_64", "manylinux2014_aarch64") {
+  & $py -m pip download --require-hashes --no-deps --only-binary=:all: --python-version 3.12 --implementation cp --abi cp312 --platform $platform -r requirements.lock -d $wheels
+}
+```
+
 `compose.dev.yml` adds this service, `network_impairment` and `fault_injection` (profile `experiment`) on top of the main `docker-compose.yml` without modifying it:
 
 ```bash
