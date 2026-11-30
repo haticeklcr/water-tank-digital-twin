@@ -19,6 +19,8 @@
 | D-011 | 2026-11-29 | Sample data and mock publisher for independent development | Accepted | A |
 | D-012 | 2026-11-29 | LF line endings enforced through `.gitattributes` | Accepted | A |
 | D-013 | 2026-11-29 | Public repository so that branch protection is enforced | Accepted | All |
+| D-014 | 2026-11-30 | Runtime configuration convention for all services | Proposed | A, all |
+| D-015 | 2026-11-30 | Role A services run through a compose overlay until Role C integrates them | Accepted | A, C |
 
 ---
 
@@ -107,3 +109,15 @@
 - **Alternatives considered:** (1) keep the repository private and enforce the rules only by team agreement; (2) move to a paid GitHub Team organization; (3) make the repository public.
 - **Decision:** Option 3. The repository is public and the ruleset is enforced: nobody can push directly to `main`, and every pull request needs at least one approval from another member before it can be merged.
 - **Consequences:** The code is visible to others. Authorship is evidenced by the commit history and pull request timeline. No license file is added, so default copyright applies and reuse is not permitted. Secrets are never committed (`.env` is ignored).
+
+## D-014 – Runtime configuration convention for all services
+
+- **Context:** Six Python services are written by three members and run both on the host (development) and in containers. Inconsistent setting names would make `docker-compose.yml` hard to maintain.
+- **Decision (proposed by A):** Every service reads `MQTT_HOST`, `MQTT_PORT`, `MQTT_CLIENT_ID` (equal to the service name), `LOG_LEVEL` and, if it needs shared parameters, `CONFIG_PATH`. In containers `MQTT_HOST=mosquitto`, `MQTT_PORT=1883`, and `./config` is mounted read-only at `/app/config`. Optional `RUN_DURATION_S` stops a service after a given time (`0` = run until stopped). Services log to stdout, handle SIGTERM for a clean shutdown, and run as a non-root user on `python:3.12-slim`.
+- **Consequences:** The same code runs unchanged on the host and in Docker. Unique client IDs prevent the message loss reported in [A1]. Requires acceptance by B and C.
+
+## D-015 – Role A services run through a compose overlay until Role C integrates them
+
+- **Context:** `docker-compose.yml` is owned by Role C (D-001), who is extending it in parallel.
+- **Decision:** `services/simulator/compose.dev.yml` adds `simulator` and `network_impairment` on top of the main file (`docker compose -f docker-compose.yml -f services/simulator/compose.dev.yml up -d --build`). A ready-to-use snippet for the main file is in `services/simulator/README.md`. The overlay is deleted once Role C adds both services.
+- **Consequences:** Role A can test in containers without editing Role C's file and without merge conflicts.
