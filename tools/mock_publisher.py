@@ -44,6 +44,8 @@ QOS_BY_TOPIC = {
 
 RETAINED_TOPICS = {"network/config"}
 
+SAMPLE_FILES = {stem: SAMPLES_DIR / f"{stem}.jsonl" for stem in TOPIC_BY_FILE}
+
 ENVELOPE_FIELDS = {"schema_version": str, "ts": int, "source": str, "seq": int}
 
 
@@ -109,10 +111,23 @@ def validate_all() -> int:
     return 0 if failures == 0 else 1
 
 
-def publish(args: argparse.Namespace) -> int:
-    path = Path(args.file)
-    if not path.is_absolute():
-        path = (Path.cwd() / path).resolve()
+def resolve_sample_file(argument: str) -> Path:
+    """Map a --file argument to one of the known files in samples/."""
+    requested = Path(argument)
+    key = requested.stem if requested.suffix == ".jsonl" else requested.name
+    if key not in SAMPLE_FILES:
+        known = ", ".join(sorted(SAMPLE_FILES))
+        raise ValueError(f"Unknown sample file '{argument}'. Expected one of: {known}")
+    sample = SAMPLE_FILES[key]
+    if len(requested.parts) > 1:
+        candidate = requested if requested.is_absolute() else Path.cwd() / requested
+        if candidate.resolve() != sample.resolve():
+            raise ValueError(f"Only files in {SAMPLES_DIR} can be replayed, got '{argument}'")
+    return sample
+
+
+def publish(args: argparse.Namespace) -> None:
+    path = resolve_sample_file(args.file)
     topic = args.topic or topic_for(path)
     messages = load_messages(path)
     qos = QOS_BY_TOPIC.get(topic, 0) if args.qos is None else args.qos
@@ -140,13 +155,12 @@ def publish(args: argparse.Namespace) -> int:
                 seq += 1
                 print(f"[{sent:>5}] {topic} seq={message['seq']}")
                 if args.count and sent >= args.count:
-                    return 0
+                    return
                 time.sleep(interval)
             if not args.loop:
-                return 0
+                return
     except KeyboardInterrupt:
         print("\nStopped by user")
-        return 0
     finally:
         client.loop_stop()
         client.disconnect()
@@ -177,10 +191,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.validate:
         return validate_all()
     try:
-        return publish(args)
+        publish(args)
     except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}")
         return 1
+    return 0
 
 
 if __name__ == "__main__":

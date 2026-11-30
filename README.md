@@ -106,7 +106,7 @@ python -m venv .venv
 | `samples/faults_events.jsonl` | `faults/events` |
 | `samples/network_config.jsonl` | `network/config` |
 
-Useful options: `--rate <msgs/s>`, `--count <n>`, `--loop`, `--keep-original` (do not replace `ts` and `seq`). The broker port is read from `MQTT_PORT` in `.env`.
+Useful options: `--rate <msgs/s>`, `--count <n>`, `--loop`, `--keep-original` (do not replace `ts` and `seq`). The broker port is read from `MQTT_PORT` in `.env`. `--file` accepts only the sample files listed above (as a path inside `samples/` or by name, e.g. `--file telemetry`).
 
 ## Troubleshooting
 
