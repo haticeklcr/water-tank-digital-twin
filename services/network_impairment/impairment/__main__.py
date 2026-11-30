@@ -18,6 +18,55 @@ log = logging.getLogger("network_impairment")
 STARTUP_POLL_S = 0.2
 
 
+def build_model(settings: RuntimeSettings) -> ImpairmentModel | None:
+    try:
+        initial = load_initial_config(settings.config_path)
+    except (OSError, ValueError) as exc:
+        log.exception("Cannot load tank parameters: %s", exc)
+        return None
+    seed = settings.random_seed if settings.random_seed is not None else initial.random_seed
+    log.info("Random seed: %d", seed)
+    log.info("Initial network settings from %s: %s", settings.config_path, initial.network.describe())
+    return ImpairmentModel(initial.network, make_rng(seed))
+
+
+def next_wait_s(
+    settings: RuntimeSettings, subscribed: bool, now: float, next_stats: float, started: float
+) -> float | None:
+    """Seconds until the next heartbeat or stats line, or None when RUN_DURATION_S has elapsed."""
+    wait_s = min(settings.heartbeat_interval_s, next_stats - now)
+    if not subscribed:
+        wait_s = min(wait_s, STARTUP_POLL_S)
+    if settings.duration_s:
+        remaining = settings.duration_s - (now - started)
+        if remaining <= 0:
+            return None
+        wait_s = min(wait_s, remaining)
+    return max(0.0, wait_s)
+
+
+def supervise(
+    settings: RuntimeSettings,
+    relay: Relay,
+    subscribed: threading.Event,
+    dispatcher: threading.Thread,
+    heartbeat: Heartbeat,
+    stop: threading.Event,
+) -> None:
+    started = time.monotonic()
+    next_stats = started + settings.stats_interval_s
+    while not stop.is_set():
+        if subscribed.is_set() and dispatcher.is_alive():
+            heartbeat.beat()
+        now = time.monotonic()
+        if now >= next_stats:
+            log.info("%s | %s", relay.snapshot().describe(), relay.settings.describe())
+            next_stats += settings.stats_interval_s
+        wait_s = next_wait_s(settings, subscribed.is_set(), now, next_stats, started)
+        if wait_s is None or stop.wait(wait_s):
+            return
+
+
 def main() -> int:
     try:
         settings = RuntimeSettings.from_env()
@@ -31,16 +80,9 @@ def main() -> int:
         stream=sys.stdout,
     )
 
-    try:
-        initial = load_initial_config(settings.config_path)
-    except (OSError, ValueError) as exc:
-        log.exception("Cannot load tank parameters: %s", exc)
+    model = build_model(settings)
+    if model is None:
         return 2
-
-    seed = settings.random_seed if settings.random_seed is not None else initial.random_seed
-    model = ImpairmentModel(initial.network, make_rng(seed))
-    log.info("Random seed: %d", seed)
-    log.info("Initial network settings from %s: %s", settings.config_path, initial.network.describe())
 
     stop = threading.Event()
     subscribed = threading.Event()
@@ -65,26 +107,8 @@ def main() -> int:
     client.loop_start()
     log.info("Relaying %s -> %s, settings from %s", TOPIC_IN, TOPIC_OUT, TOPIC_CONFIG)
 
-    started = time.monotonic()
-    next_stats = started + settings.stats_interval_s
     try:
-        while not stop.is_set():
-            if subscribed.is_set() and dispatcher.is_alive():
-                heartbeat.beat()
-            now = time.monotonic()
-            if now >= next_stats:
-                log.info("%s | %s", relay.snapshot().describe(), relay.settings.describe())
-                next_stats += settings.stats_interval_s
-            wait_s = min(settings.heartbeat_interval_s, next_stats - now)
-            if not subscribed.is_set():
-                wait_s = min(wait_s, STARTUP_POLL_S)
-            if settings.duration_s:
-                remaining = settings.duration_s - (now - started)
-                if remaining <= 0:
-                    break
-                wait_s = min(wait_s, remaining)
-            if stop.wait(max(0.0, wait_s)):
-                break
+        supervise(settings, relay, subscribed, dispatcher, heartbeat, stop)
     finally:
         heartbeat.clear()
         relay.stop()

@@ -85,7 +85,7 @@ class Relay:
         try:
             message = json.loads(payload.decode("utf-8"))
             settings = NetworkSettings.from_mapping(message)
-        except (UnicodeDecodeError, ValueError) as exc:
+        except ValueError as exc:
             with self._cond:
                 self._stats.config_rejected += 1
             log.warning("Ignored invalid %s message: %s", TOPIC_CONFIG, exc)

@@ -5,6 +5,7 @@ from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.reasoncodes import ReasonCode
 
 from impairment import health
+from impairment.__main__ import STARTUP_POLL_S, next_wait_s
 from impairment.config import RuntimeSettings
 from impairment.health import Heartbeat, check
 from impairment.relay import create_client
@@ -74,3 +75,13 @@ def test_health_settings_defaults_and_validation():
     for value in ("0", "-1", "abc"):
         with pytest.raises(ValueError):
             RuntimeSettings.from_env({"HEARTBEAT_INTERVAL_S": value})
+
+
+def test_next_wait_follows_heartbeat_stats_startup_and_duration():
+    settings = RuntimeSettings.from_env({"HEARTBEAT_INTERVAL_S": "5", "STATS_INTERVAL_S": "30"})
+    assert next_wait_s(settings, True, now=100.0, next_stats=130.0, started=100.0) == 5.0
+    assert next_wait_s(settings, True, now=128.0, next_stats=130.0, started=100.0) == 2.0
+    assert next_wait_s(settings, False, now=100.0, next_stats=130.0, started=100.0) == STARTUP_POLL_S
+    timed = RuntimeSettings.from_env({"RUN_DURATION_S": "10"})
+    assert next_wait_s(timed, True, now=108.0, next_stats=130.0, started=100.0) == 2.0
+    assert next_wait_s(timed, True, now=110.0, next_stats=130.0, started=100.0) is None

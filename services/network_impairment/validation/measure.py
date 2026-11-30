@@ -65,7 +65,7 @@ class Recorder:
         now = time.monotonic()
         try:
             message = json.loads(payload.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
+        except ValueError:
             return
         if not isinstance(message, dict):
             return

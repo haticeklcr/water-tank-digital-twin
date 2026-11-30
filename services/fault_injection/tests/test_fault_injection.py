@@ -88,7 +88,8 @@ def test_network_variants_match_their_base_scenario(level, name):
     base = load_scenario(SCENARIOS / name)
     variant = load_scenario(SCENARIOS / f"{level}_{name}")
     assert variant.scenario_id == f"{level.upper()}-{base.scenario_id}"
-    assert (variant.network.delay_ms, variant.network.jitter_ms, variant.network.loss_pct) == NETWORK_LEVELS[level]
+    network = (variant.network.delay_ms, variant.network.jitter_ms, variant.network.loss_pct)
+    assert network == NETWORK_LEVELS[level]
     assert variant.duration_s == base.duration_s
     assert variant.calibration_seeds == base.calibration_seeds
     assert variant.evaluation_seeds == base.evaluation_seeds
