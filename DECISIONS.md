@@ -25,6 +25,7 @@
 | D-017 | 2026-11-30 | Docker images install hash-locked, pre-built wheels only | Proposed | A, all |
 | D-020 | 2026-11-30 | SonarCloud runs on every pull request but does not block merging | Proposed | All |
 | D-021 | 2026-11-30 | Measurable objectives fixed before evaluation runs | Proposed | A, B |
+| D-022 | 2026-11-30 | Network impairment model of the relay | Proposed | A, C |
 
 ---
 
@@ -163,3 +164,28 @@
 
 - **Rationale:** With the D-010 parameters a full leak adds 2 mm/s to the level decrease; with a sensor noise of 5 mm (`level_noise_std_m`), averaging over a 30 s window reduces the noise of the mean residual to about 0.9 mm, so detection within about 30 s after the ramp is feasible. A stuck sensor reduces the measurement variance to exactly zero. A failed pump turns an expected rise of about 6 mm/s into a fall of about 4 mm/s. In S3 the fault may start while the pump is off, and the pump may then stay off for up to about 200 s; a detection time measured from the fault start would mostly measure the control cycle, so the pump-failure target is measured from the first `ON` command inside the fault window. The conventional value `t_alert − t_fault_start` is reported as well.
 - **Consequences:** The pump-failure measurement refines the detection-time definition and requires the agreement of C, who computes the metrics. Role B tunes detection only on calibration runs (D-016); if a target cannot be met, the shortfall is reported, not the target changed. Requires acceptance by B.
+
+## D-022 – Network impairment model of the relay
+
+- **Context:** D-008 selected a relay between `tank/telemetry/raw` and `tank/telemetry`. `CONTRACT.md` §3.8 defines `delay_ms`, `jitter_ms` and `loss_pct` but not how the relay turns them into the fate of each message. Experiments must be reproducible, and the settings must be changeable at runtime (Phase 4 Definition of Done).
+- **Decision (proposed by A):**
+
+| Aspect | Rule |
+|---|---|
+| Scope | Only the `tank/telemetry/raw` → `tank/telemetry` stream is impaired. `tank/groundtruth`, `pump/command` and all other topics are not touched (D-004, D-005). |
+| Loss | Each message is dropped independently with probability `loss_pct / 100` (Bernoulli). The decision is made when the message arrives at the relay. |
+| Delay | Each forwarded message gets `d = delay_ms + u`, where `u` is drawn uniformly from `[−jitter_ms, +jitter_ms]`; `d` is clamped at 0. |
+| Order | Messages leave in arrival order: release time = max(previous release time, arrival time + `d`). An MQTT connection runs over TCP and does not reorder messages, so the relay does not either. |
+| Random numbers | One `random.Random` instance seeded with the string `network_impairment:<seed>`. `<seed>` is `RANDOM_SEED` if set, otherwise `simulation.random_seed` from `config/tank_params.yaml`. The same run seed drives the simulator and the relay, but the streams are independent. |
+| Initial settings | The `network` section of `config/tank_params.yaml` (read through `CONFIG_PATH`), until a retained `network/config` message arrives. |
+| Runtime changes | A valid `network/config` message replaces the settings for every message that arrives afterwards. Messages already waiting keep their release time. An invalid message (missing or non-numeric field, negative delay or jitter, `loss_pct` outside 0–100) is logged and ignored; the previous settings stay active. |
+| Observability | The relay logs the active settings at startup and on every change (with `source` and `seq` of the message), and the counters `received`, `forwarded`, `dropped` and `queued`. |
+
+- **Alternatives considered:** Gaussian jitter (unbounded, so it needs truncation, and `jitter_ms` would then mean a standard deviation instead of a range); burst loss with a Gilbert-Elliott model (more realistic for wireless links, but two extra parameters that the contract does not define; listed as a limitation); allowing reordering (not possible on a single TCP connection).
+- **Note on order:** Telemetry arrives once per second. With the planned jitter ranges (±50 ms and ±150 ms) two messages can never swap, so the order rule does not change the measured delay distribution. It only guarantees correct behaviour for larger jitter values.
+- **Validation (Step 4.5):** A host-side observer subscribes to both topics and pairs messages by `seq`. Delay is the difference of the two arrival times at the same observer, so no clock synchronization is needed. Each setting runs for 600 s. Acceptance:
+  - Order: `seq` on `tank/telemetry` never decreases.
+  - Loss: the measured share of missing `seq` values lies within ±3 standard deviations of the binomial expectation, i.e. ±3·√(p(1−p)/n) (about ±2.7 percentage points for 5 % and ±3.7 for 10 % with n = 600).
+  - Delay: mean delay minus the pass-through baseline lies within ±10 ms of `delay_ms`; every sample lies between `delay_ms − jitter_ms − 5` ms and `delay_ms + jitter_ms + 20` ms above the baseline.
+  - Runtime change: a new `network/config` published during a run takes effect for the next telemetry message.
+- **Consequences:** The relay gains a dependency on PyYAML (same pinned version as the simulator) and reads `CONFIG_PATH` and `RANDOM_SEED` like the simulator (D-014). Because Mosquitto keeps retained messages on disk (`persistence true`), the last `network/config` survives restarts; scenario runs republish it at `t = 0`, and the relay README documents how to clear it. Requires acceptance by C.
