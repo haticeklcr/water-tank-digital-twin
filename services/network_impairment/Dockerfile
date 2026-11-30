@@ -16,6 +16,7 @@ USER appuser
 ENV MQTT_HOST=mosquitto \
     MQTT_PORT=1883 \
     MQTT_CLIENT_ID=network_impairment \
+    CONFIG_PATH=/app/config/tank_params.yaml \
     LOG_LEVEL=INFO \
     STATS_INTERVAL_S=30
 

@@ -2,25 +2,36 @@
 
 **Owner:** Role A · **Image:** built from this folder · **Entry point:** `python -m impairment`
 
-Relays sensor telemetry from `tank/telemetry/raw` to `tank/telemetry` (decision D-008). The payload is forwarded byte for byte; only timing and delivery can change.
+Relays sensor telemetry from `tank/telemetry/raw` to `tank/telemetry` (decision D-008) and applies the delay, jitter and loss set on `network/config` (model: D-022). The payload is forwarded byte for byte; only timing and delivery change.
 
 ## Versions
 
 | Version | Phase | Behaviour |
 |---|---|---|
-| v0 (current) | 1 | Pass-through: every message is forwarded immediately |
-| v1 (planned) | 4 | Delay, jitter and loss from the retained `network/config` topic |
+| v0 | 1 | Pass-through: every message is forwarded immediately |
+| v1 (current) | 4 | Delay, jitter and loss from the retained `network/config` topic |
 
-The forwarding decision is made by a policy object (`plan()` returns a delay in seconds, or `None` to drop), so v1 only adds a new policy.
+## Impairment model (D-022)
+
+| Aspect | Behaviour |
+|---|---|
+| Loss | Each message is dropped independently with probability `loss_pct / 100` |
+| Delay | `delay_ms + u`, with `u` uniform in `[−jitter_ms, +jitter_ms]`, clamped at 0 |
+| Order | Messages leave in arrival order (release time = max(previous release, arrival + delay)) |
+| Random numbers | Seeded with `network_impairment:<seed>`; `<seed>` is `RANDOM_SEED`, otherwise `simulation.random_seed` from the tank parameters |
+| Initial settings | `network` section of `config/tank_params.yaml` |
+| Runtime changes | A valid `network/config` message applies to every message that arrives afterwards; messages already waiting keep their release time |
+| Invalid settings | Logged and ignored; the previous settings stay active |
 
 ## MQTT interface (see `CONTRACT.md`)
 
 | Direction | Topic | QoS |
 |---|---|---|
+| Subscribe | `network/config` (retained) | 1 |
 | Subscribe | `tank/telemetry/raw` | 0 |
 | Publish | `tank/telemetry` | 0 |
 
-The relay logs `received`, `forwarded` and `dropped` counters every `STATS_INTERVAL_S` seconds and once at shutdown.
+The relay logs the active settings at startup and on every change, and every `STATS_INTERVAL_S` seconds the counters `received`, `forwarded`, `dropped`, `queued`, `config_applied` and `config_rejected` together with the active settings.
 
 ## Configuration
 
@@ -29,9 +40,22 @@ The relay logs `received`, `forwarded` and `dropped` counters every `STATS_INTER
 | `MQTT_HOST` | `localhost` (image: `mosquitto`) | Broker host |
 | `MQTT_PORT` | `1883` | Broker port |
 | `MQTT_CLIENT_ID` | `network_impairment` | Must be unique on the broker |
+| `CONFIG_PATH` | `/app/config/tank_params.yaml` | Shared tank parameters (initial network settings, default seed) |
+| `RANDOM_SEED` | – | Seed of the run; overrides `simulation.random_seed` |
 | `LOG_LEVEL` | `INFO` | Log level |
 | `STATS_INTERVAL_S` | `30` | Interval of the counter log line |
 | `RUN_DURATION_S` | `0` | Stop after this many seconds; `0` runs until stopped |
+
+## Stale retained settings
+
+Mosquitto stores retained messages on disk, so the last `network/config` survives broker restarts and is applied again when the relay starts. Scenario runs publish their own settings at `t = 0`. To remove the retained message and return to the values in `config/tank_params.yaml`:
+
+```powershell
+docker exec wt-mosquitto mosquitto_pub -t network/config -r -n
+docker restart wt-network-impairment
+```
+
+The empty message deletes the retained value; the relay logs it as an ignored message and the restart reloads the initial settings.
 
 ## Tests
 
@@ -39,5 +63,7 @@ The relay logs `received`, `forwarded` and `dropped` counters every `STATS_INTER
 Set-Location services\network_impairment
 ..\..\.venv\Scripts\python.exe -m pytest
 ```
+
+The tests use a simulated clock, so delay, jitter and loss are checked without waiting in real time.
 
 Docker and compose integration: see `services/simulator/README.md`.
