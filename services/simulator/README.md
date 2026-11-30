@@ -57,6 +57,8 @@ $env:MQTT_PORT = "11883"; $env:CONFIG_PATH = "..\..\config\tank_params.yaml"; $e
 
 ## Run in Docker (Role A development setup)
 
+Images install only pre-built wheels listed with SHA-256 hashes in `requirements.lock` (`pip install --require-hashes --only-binary=:all:`). `requirements.txt` is used for local development. When a dependency changes, both files must be updated (D-017).
+
 `compose.dev.yml` adds this service, `network_impairment` and `fault_injection` (profile `experiment`) on top of the main `docker-compose.yml` without modifying it:
 
 ```bash

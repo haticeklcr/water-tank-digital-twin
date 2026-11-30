@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         scenario = load_scenario(args.scenario)
     except (OSError, ValueError) as exc:
-        log.error("Invalid scenario: %s", exc)
+        log.exception("Invalid scenario: %s", exc)
         return 2
 
     host = os.environ.get("MQTT_HOST", "localhost")

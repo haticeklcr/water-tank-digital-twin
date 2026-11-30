@@ -58,7 +58,8 @@ def first_sample(name):
 def test_repository_scenarios_are_valid(name):
     scenario = load_scenario(SCENARIOS / name)
     assert scenario.scenario_id.startswith("S")
-    assert len(scenario.calibration_seeds) == 3 and len(scenario.evaluation_seeds) == 5
+    assert len(scenario.calibration_seeds) == 3
+    assert len(scenario.evaluation_seeds) == 5
 
 
 def test_seeds_are_unique_across_all_scenarios():
@@ -122,7 +123,8 @@ def test_runner_payloads_match_contract_samples():
     network, start, stop = (m["payload"] for m in publisher.messages)
     assert list(network) == list(first_sample("network_config.jsonl"))
     assert list(start) == list(first_sample("faults_control.jsonl"))
-    assert start["action"] == "START" and start["params"] == {"max_rate_m3s": 0.002, "ramp_s": 30.0}
+    assert start["action"] == "START"
+    assert start["params"] == {"max_rate_m3s": 0.002, "ramp_s": 30.0}
     assert (start["seq"], stop["seq"]) == (0, 1)
     assert start["source"] == "fault_injection"
 
@@ -132,7 +134,9 @@ def test_runner_qos_and_retain_follow_contract():
     runner.run()
     network = publisher.messages[0]
     assert (network["qos"], network["retain"]) == (1, True)
-    assert all(m["qos"] == 1 and m["retain"] is False for m in publisher.messages[1:])
+    for message in publisher.messages[1:]:
+        assert message["qos"] == 1
+        assert message["retain"] is False
 
 
 def test_baseline_publishes_only_network_config():

@@ -78,7 +78,8 @@ def test_overflow_and_dry_run_flags_follow_safety_limits(quiet_config):
     assert model.step().dry_run is True
     model = TankModel(quiet_config)
     state = model.step()
-    assert state.overflow is False and state.dry_run is False
+    assert state.overflow is False
+    assert state.dry_run is False
 
 
 def test_invalid_pump_command_is_rejected(quiet_config):

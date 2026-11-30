@@ -28,7 +28,7 @@ def main() -> int:
     try:
         config = with_seed(load_config(settings.config_path), settings.random_seed)
     except (OSError, ValueError) as exc:
-        log.error("Cannot load tank parameters: %s", exc)
+        log.exception("Cannot load tank parameters: %s", exc)
         return 2
 
     log.info("Random seed: %d", config.simulation.random_seed)

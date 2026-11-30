@@ -78,7 +78,8 @@ def test_leak_stop_clears_flow_and_active_faults(service):
     svc.handle_fault_command(fault("f1", "LEAK", "STOP"))
     svc.tick()
     gt = pub.on("tank/groundtruth")[-1]
-    assert gt["leak_flow_m3s"] == 0.0 and gt["active_faults"] == []
+    assert gt["leak_flow_m3s"] == 0.0
+    assert gt["active_faults"] == []
     assert [e["event"] for e in pub.on("faults/events")] == ["STARTED", "STOPPED"]
     assert pub.on("faults/events")[1]["telemetry_seq"] == 10
 
