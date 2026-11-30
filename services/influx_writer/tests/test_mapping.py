@@ -92,8 +92,9 @@ def test_integer_fields_stay_integers():
 
 
 def test_fractional_value_for_integer_field_is_rejected():
+    payload = encode(envelope(sync_lag_ms=4.5))
     with pytest.raises(MessageError, match="sync_lag_ms"):
-        to_point("twin/state", encode(envelope(sync_lag_ms=4.5)), RECEIVED_MS)
+        to_point("twin/state", payload, RECEIVED_MS)
 
 
 def test_nested_objects_are_flattened_as_floats():

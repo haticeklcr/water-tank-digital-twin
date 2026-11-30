@@ -85,27 +85,34 @@ def _integer(key: str, value: int | float) -> int:
     return value
 
 
+def _number_value(key: str, value: int | float, top_level: bool) -> int | float:
+    if isinstance(value, float) and not math.isfinite(value):
+        raise MessageError(f"field '{key}' is not a finite number")
+    if top_level and _is_integer_key(key):
+        return _integer(key, value)
+    return float(value)
+
+
+def _add_list(fields: dict[str, Any], key: str, value: list[Any]) -> None:
+    if all(isinstance(item, str) for item in value):
+        fields[key] = ",".join(value)
+    else:
+        fields[key] = json.dumps(value, separators=(",", ":"))
+    fields[f"{key}_count"] = len(value)
+
+
 def _add_value(fields: dict[str, Any], key: str, value: Any, top_level: bool) -> None:
     if value is None:
         return
-    if isinstance(value, bool) or isinstance(value, str):
+    if isinstance(value, (bool, str)):
         fields[key] = value
     elif isinstance(value, (int, float)):
-        if isinstance(value, float) and not math.isfinite(value):
-            raise MessageError(f"field '{key}' is not a finite number")
-        if top_level and _is_integer_key(key):
-            fields[key] = _integer(key, value)
-        else:
-            fields[key] = float(value)
+        fields[key] = _number_value(key, value, top_level)
     elif isinstance(value, dict):
         for sub_key, sub_value in value.items():
             _add_value(fields, f"{key}_{sub_key}", sub_value, top_level=False)
     elif isinstance(value, list):
-        if all(isinstance(item, str) for item in value):
-            fields[key] = ",".join(value)
-        else:
-            fields[key] = json.dumps(value, separators=(",", ":"))
-        fields[f"{key}_count"] = len(value)
+        _add_list(fields, key, value)
     else:
         raise MessageError(f"field '{key}' has unsupported type {type(value).__name__}")
 
