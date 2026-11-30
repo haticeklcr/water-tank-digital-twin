@@ -1,0 +1,21 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    CONFIG_PATH=/app/config/tank_params.yaml \
+    MQTT_HOST=mosquitto \
+    MQTT_PORT=1883 \
+    MQTT_CLIENT_ID=control \
+    LOG_LEVEL=INFO
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY control_service.py .
+
+RUN useradd --create-home --uid 10001 appuser
+USER appuser
+
+CMD ["python", "control_service.py"]
