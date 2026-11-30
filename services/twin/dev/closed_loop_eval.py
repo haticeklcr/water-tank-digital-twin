@@ -85,7 +85,9 @@ def run(
         if state.level_m >= limits.overflow_level_m or state.level_m <= limits.dry_run_level_m:
             violations += 1
         command = control.handle_telemetry(
-            cs.Telemetry(seq=step, level_m=telemetry.level_m, pump_state=reading.pump_state),
+            cs.Telemetry(
+                seq=step, level_m=telemetry.level_m, pump_state=reading.pump_state, ts=ts
+            ),
             ts / 1000.0,
         )
         if command is not None:

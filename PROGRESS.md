@@ -118,7 +118,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 - **References added:** 5 / 3 (`report/references.bib`, `report/sections/related_work_A.md`)
 
 ### Role B – Twin & Control (Esma)
-- **Current phase / step:** Phase 2 · Steps 2.1–2.2 (twin state correction, D-024)
+- **Current phase / step:** Phase 2 · Step 2.4 (control robustness)
 - **Done:**
   - Phase 0: `CONTRACT.md` v0.1 reviewed and approved; D-009 (control input) decided
   - Reviews: PR #3 and PR #4 approved; D-014, D-016, D-017 and D-020 accepted; state error target for S0 agreed (MAE < 1 cm, max < 3 cm)
@@ -130,8 +130,9 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - Closed-loop test on the host with the simulator and relay v0: control switched the pump ON at 0.5992 m and the level rose at about 6 mm/s
   - Phase 1 pull request #6 approved by A and merged
   - Phase 2: scalar Kalman correction with pump-switch timing in the twin (D-024); development run with `services/twin/dev/closed_loop_eval.py` (seed 42, 30 min closed loop): MAE 0.8 mm, max 3.3 mm
+  - Control robustness: duplicate, out-of-order and stale telemetry (> 3 s) ignored, telemetry gaps logged; manual-override limitation documented
   - Literature sources selected (6; `related_work_B.md` in progress)
-- **Next:** control robustness (stale telemetry) and manual-override issue; Phase 2 S0 run with C; review D-021
+- **Next:** Phase 2 pull request; manual-override issue; Phase 2 S0 run with C
 - **Blocked by:** Role C adding `control` and `twin` to `docker-compose.yml` (snippets in the service READMEs), needed for the Phase 2 S0 run
 - **References added:** 0 / 3
 

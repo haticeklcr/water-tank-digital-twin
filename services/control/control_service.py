@@ -28,6 +28,8 @@ TELEMETRY_QOS = 0
 PUMP_COMMAND_QOS = 1
 PUMP_STATES = ("ON", "OFF")
 COMMAND_RETRY_S = 5.0
+MAX_TELEMETRY_AGE_S = 3.0
+GAP_WARNING_S = 5.0
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_CONFIG_PATH = REPO_ROOT / "config" / "tank_params.yaml"
@@ -51,6 +53,7 @@ class Telemetry:
     seq: Any
     level_m: float
     pump_state: str
+    ts: int | None = None
 
 
 def load_thresholds(path: Path) -> Thresholds:
@@ -82,11 +85,16 @@ def parse_telemetry(payload: bytes) -> Telemetry | None:
         return None
     level = message.get("level_m")
     state = message.get("pump_state")
+    ts = message.get("ts")
     if isinstance(level, bool) or not isinstance(level, (int, float)):
         return None
     if not math.isfinite(level) or state not in PUMP_STATES:
         return None
-    return Telemetry(seq=message.get("seq"), level_m=float(level), pump_state=state)
+    if isinstance(ts, bool) or not isinstance(ts, int):
+        ts = None
+    return Telemetry(
+        seq=message.get("seq"), level_m=float(level), pump_state=state, ts=ts
+    )
 
 
 def decide(
@@ -108,9 +116,32 @@ class ControlService:
         self.seq = 0
         self.pending_command: str | None = None
         self.pending_since = 0.0
+        self.last_ts: int | None = None
+
+    def is_usable(self, telemetry: Telemetry, now: float) -> bool:
+        """Reject duplicate, out-of-order and stale telemetry."""
+        if telemetry.ts is None:
+            return True
+        if self.last_ts is not None and telemetry.ts <= self.last_ts:
+            log.debug("Ignored old or duplicate telemetry seq=%s", telemetry.seq)
+            return False
+        age_s = now - telemetry.ts / 1000.0
+        if age_s > MAX_TELEMETRY_AGE_S:
+            log.warning(
+                "Ignored stale telemetry seq=%s (%.1f s old)", telemetry.seq, age_s
+            )
+            return False
+        if self.last_ts is not None:
+            gap_s = (telemetry.ts - self.last_ts) / 1000.0
+            if gap_s > GAP_WARNING_S:
+                log.warning("Telemetry resumed after a gap of %.1f s", gap_s)
+        self.last_ts = telemetry.ts
+        return True
 
     def handle_telemetry(self, telemetry: Telemetry, now: float) -> dict | None:
         """Return the pump command payload to publish, or None."""
+        if not self.is_usable(telemetry, now):
+            return None
         if self.pending_command == telemetry.pump_state:
             self.pending_command = None
         decision = decide(telemetry.level_m, telemetry.pump_state, self.thresholds)
