@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -11,6 +13,11 @@ import yaml
 SUPPORTED_SCHEMA_VERSIONS = {"0.1"}
 FAULT_TYPES = ("LEAK", "STUCK_SENSOR", "PUMP_FAILURE")
 FAULT_ACTIONS = ("START", "STOP")
+PACKAGE_ROOT = Path(__file__).resolve().parents[1]
+SCENARIO_DIR_CANDIDATES = (
+    PACKAGE_ROOT / "experiments" / "scenarios",
+    PACKAGE_ROOT.parents[1] / "experiments" / "scenarios",
+)
 
 
 @dataclass(frozen=True)
@@ -151,3 +158,61 @@ def load_scenario(path: Path | str) -> Scenario:
         raise FileNotFoundError(f"Scenario file not found: {path}")
     with path.open(encoding="utf-8") as handle:
         return parse_scenario(yaml.safe_load(handle))
+
+
+def default_scenarios_dir() -> Path:
+    configured = os.environ.get("SCENARIOS_DIR")
+    if configured:
+        return Path(configured)
+    for candidate in SCENARIO_DIR_CANDIDATES:
+        if candidate.is_dir():
+            return candidate
+    return SCENARIO_DIR_CANDIDATES[0]
+
+
+def scenario_files(base_dir: Path | str) -> dict[str, Path]:
+    base = Path(base_dir).resolve()
+    return {path.name: path for path in sorted(base.glob("*.yaml"))}
+
+
+def resolve_scenario_file(target: Path | str, base_dir: Path | str) -> Path:
+    """Return the scenario file named by target; only files directly inside base_dir are allowed."""
+    base = Path(base_dir).resolve()
+    requested = Path(target)
+    if len(requested.parts) > 1 and requested.resolve().parent != base:
+        raise ValueError(f"Scenario files must be located in {base}")
+    files = scenario_files(base)
+    if requested.name not in files:
+        raise ValueError(f"Unknown scenario file '{requested.name}' in {base}")
+    return files[requested.name]
+
+
+def is_scenarios_dir(target: Path | str, base_dir: Path | str) -> bool:
+    return Path(target).resolve() == Path(base_dir).resolve()
+
+
+def fault_signature(scenario: Scenario) -> tuple[Any, ...]:
+    events = tuple(
+        (event.at_s, event.type, event.action, tuple(sorted(event.params.items()))) for event in scenario.events
+    )
+    return scenario.duration_s, events
+
+
+def check_seed_reuse(scenarios: Mapping[str, Scenario]) -> list[str]:
+    """A seed may appear in several scenarios only with the same role and the same fault events (D-023)."""
+    owners: dict[int, tuple[str, str, tuple[Any, ...]]] = {}
+    errors: list[str] = []
+    for name, scenario in scenarios.items():
+        signature = fault_signature(scenario)
+        for role, seeds in (("calibration", scenario.calibration_seeds), ("evaluation", scenario.evaluation_seeds)):
+            for seed in seeds:
+                owner_name, owner_role, owner_signature = owners.setdefault(seed, (name, role, signature))
+                if owner_name == name:
+                    continue
+                if owner_role != role:
+                    errors.append(f"seed {seed} is a {role} seed in {name} but a {owner_role} seed in {owner_name}")
+                elif owner_signature != signature:
+                    errors.append(
+                        f"seed {seed} is shared by {owner_name} and {name}, which have different fault events"
+                    )
+    return errors

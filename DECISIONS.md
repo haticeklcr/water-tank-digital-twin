@@ -26,6 +26,7 @@
 | D-020 | 2026-11-30 | SonarCloud runs on every pull request but does not block merging | Accepted | All |
 | D-021 | 2026-11-30 | Measurable objectives fixed before evaluation runs | Proposed | A, B |
 | D-022 | 2026-11-30 | Network impairment model of the relay | Proposed | A, C |
+| D-023 | 2026-11-30 | Network scenario set v2: every fault scenario at two network levels, paired seeds | Proposed | A, all |
 
 ---
 
@@ -134,6 +135,7 @@
 - **Clarification (requested by B in the PR #4 review):** Seeds outside scenario set v1 (for example the default `42`) and the `samples/` and mock data may be used freely for development and debugging. Only the thresholds and windows that are finally reported are tuned on the calibration seeds alone, and they are frozen before any evaluation run.
 - **Rationale for magnitudes:** see `experiments/scenarios/README.md` (leak +50 % net decrease, stuck sensor 150 s, pump failure 400 s overlapping at least 200 s of pump-on time).
 - **Consequences:** Results are less likely to be over-fitted to the evaluated runs, and different seeds place the faults in different phases of the control cycle. Accepted by B on 2026-11-30 (PR #4 review).
+- **Amendment (proposed in D-023):** the rule "unique across scenarios" is narrowed so that a network variant may reuse the seeds of the fault scenario it is based on.
 
 ## D-017 – Docker images install hash-locked, pre-built wheels only
 
@@ -190,3 +192,20 @@
   - Delay: mean delay minus the pass-through baseline lies within ±10 ms of `delay_ms`; every sample lies between `delay_ms − jitter_ms − 5` ms and `delay_ms + jitter_ms + 20` ms above the baseline.
   - Runtime change: a new `network/config` published during a run takes effect for the next telemetry message.
 - **Consequences:** The relay gains a dependency on PyYAML (same pinned version as the simulator) and reads `CONFIG_PATH` and `RANDOM_SEED` like the simulator (D-014). Because Mosquitto keeps retained messages on disk (`persistence true`), the last `network/config` survives restarts; scenario runs republish it at `t = 0`, and the relay README documents how to clear it. Requires acceptance by C.
+
+## D-023 – Network scenario set v2: every fault scenario at two network levels, paired seeds
+
+- **Context:** The proposal promises experiments under normal and degraded network conditions, Phase 5 asks for a matrix of network levels and fault types, and D-021 sets a detection target under network level N1 for all three fault types. The first plan (two fault-free network scenarios and one leak scenario) could not measure that target.
+- **Decision (proposed by A):** Scenario set v2 adds every v1 scenario at two network levels. Only the `network` block and the `fault_id` prefix differ from the base scenario; fault events, magnitudes and durations are identical. Set v1 is not changed.
+
+| Level | `delay_ms` | `jitter_ms` | `loss_pct` | Scenarios | Files |
+|---|---|---|---|---|---|
+| Normal (v1) | 0 | 0 | 0 | S0, S1, S2, S3 | `s*_*.yaml` |
+| N1 | 200 | 50 | 5.0 | N1-S0, N1-S1, N1-S2, N1-S3 | `n1_s*_*.yaml` |
+| N2 | 500 | 150 | 10.0 | N2-S0, N2-S1, N2-S2, N2-S3 | `n2_s*_*.yaml` |
+
+- **Paired seeds:** A network variant uses the same calibration and evaluation seeds as its base scenario (for example N1-S1 and N2-S1 use the seeds of S1). The same seed gives the same outflow variation and sensor noise and places the fault in the same phase of the control cycle, so the difference between paired runs is caused by the network (paired comparison). This amends D-016: a seed may appear in several scenarios only with the same role (calibration or evaluation) and the same fault events and duration. `python -m fault_injection --validate` checks this rule for the whole folder.
+- **Rationale for the levels:** Both levels keep the delay plus jitter below the 1 s telemetry period, so messages cannot overtake each other and each message's synchronization lag stays measurable. N1 is a moderately degraded link; N2 is a strongly degraded link with half a telemetry period of mean delay. For comparison, [A1] measured a median latency of 44 ms with isolated peaks of 923 ms on a real cloud MQTT path. The levels are engineering choices for the experiment, not values taken from a standard.
+- **Effort:** Evaluation runs (5 seeds) take about 6.4 h per network level (4600 s per seed), 12.8 h for N1 and N2 together, in addition to the v1 runs. Calibration runs of the network variants are optional; they are needed only if Role B tunes network-specific behaviour.
+- **Alternatives considered:** (a) separate delay-only and loss-only levels (separates the two effects, but doubles the matrix; can be added later as new files); (b) new, unique seeds for the variants (keeps D-016 unchanged, but mixes the network effect with seed-to-seed variation); (c) only the fault-free scenarios and one leak scenario under degradation (cannot measure the D-021 target).
+- **Consequences:** 8 new scenario files. Set v2 is frozen like v1 once accepted. The experiment runner (open issue 11) must start the simulator and the relay with the run seed. Requires acceptance by A, B and C, because it amends D-016.
