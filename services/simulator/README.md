@@ -127,7 +127,7 @@ Proposed service definitions for the main `docker-compose.yml`. They assume the 
       mosquitto:
         condition: service_healthy
       network_impairment:
-        condition: service_started
+        condition: service_healthy
     networks:
       - iot-net
 ```

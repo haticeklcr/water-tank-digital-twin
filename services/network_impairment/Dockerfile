@@ -20,4 +20,7 @@ ENV MQTT_HOST=mosquitto \
     LOG_LEVEL=INFO \
     STATS_INTERVAL_S=30
 
+HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=3 \
+    CMD ["python", "-m", "impairment.health"]
+
 CMD ["python", "-m", "impairment"]

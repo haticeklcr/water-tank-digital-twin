@@ -9,6 +9,7 @@ from typing import Any
 
 import yaml
 
+from impairment.health import DEFAULT_HEALTH_FILE
 from impairment.network import NetworkSettings
 
 
@@ -21,6 +22,8 @@ class RuntimeSettings:
     log_level: str
     stats_interval_s: float
     duration_s: float
+    health_file: Path = Path(DEFAULT_HEALTH_FILE)
+    heartbeat_interval_s: float = 5.0
     random_seed: int | None = None
 
     @classmethod
@@ -43,6 +46,13 @@ class RuntimeSettings:
             raise ValueError(f"RUN_DURATION_S must be a number, got '{duration_text}'") from exc
         if duration_s < 0:
             raise ValueError("RUN_DURATION_S must be >= 0 (0 means run until stopped)")
+        heartbeat_text = source.get("HEARTBEAT_INTERVAL_S", "5")
+        try:
+            heartbeat_interval_s = float(heartbeat_text)
+        except ValueError as exc:
+            raise ValueError(f"HEARTBEAT_INTERVAL_S must be a number, got '{heartbeat_text}'") from exc
+        if heartbeat_interval_s <= 0:
+            raise ValueError("HEARTBEAT_INTERVAL_S must be > 0")
         seed_text = source.get("RANDOM_SEED", "").strip()
         if seed_text and not seed_text.lstrip("-").isdigit():
             raise ValueError(f"RANDOM_SEED must be an integer, got '{seed_text}'")
@@ -54,6 +64,8 @@ class RuntimeSettings:
             log_level=source.get("LOG_LEVEL", "INFO").upper(),
             stats_interval_s=interval,
             duration_s=duration_s,
+            health_file=Path(source.get("HEALTH_FILE", DEFAULT_HEALTH_FILE)),
+            heartbeat_interval_s=heartbeat_interval_s,
             random_seed=int(seed_text) if seed_text else None,
         )
 

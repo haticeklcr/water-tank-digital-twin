@@ -142,7 +142,7 @@ class Relay:
             )
 
 
-def create_client(settings: RuntimeSettings, relay_ref: dict[str, Relay], connected: threading.Event) -> mqtt.Client:
+def create_client(settings: RuntimeSettings, relay_ref: dict[str, Relay], subscribed: threading.Event) -> mqtt.Client:
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=settings.client_id)
     client.reconnect_delay_set(min_delay=1, max_delay=30)
 
@@ -152,10 +152,17 @@ def create_client(settings: RuntimeSettings, relay_ref: dict[str, Relay], connec
             return
         log.info("Connected to %s:%d as '%s'", settings.mqtt_host, settings.mqtt_port, settings.client_id)
         client.subscribe([(TOPIC_CONFIG, QOS_CONFIG), (TOPIC_IN, QOS_TELEMETRY)])
-        connected.set()
+
+    def on_subscribe(client, userdata, mid, reason_code_list, properties):
+        failures = [code for code in reason_code_list if code.is_failure]
+        if failures:
+            log.error("Subscription refused by broker: %s", failures)
+            return
+        log.info("Subscribed to %s and %s", TOPIC_CONFIG, TOPIC_IN)
+        subscribed.set()
 
     def on_disconnect(client, userdata, flags, reason_code, properties):
-        connected.clear()
+        subscribed.clear()
         if reason_code.is_failure:
             log.warning("Disconnected from broker (%s); reconnecting", reason_code)
         else:
@@ -169,6 +176,7 @@ def create_client(settings: RuntimeSettings, relay_ref: dict[str, Relay], connec
             relay.on_config_message(message.payload)
 
     client.on_connect = on_connect
+    client.on_subscribe = on_subscribe
     client.on_disconnect = on_disconnect
     client.on_message = on_message
     return client

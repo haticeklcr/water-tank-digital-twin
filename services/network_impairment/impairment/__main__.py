@@ -9,10 +9,13 @@ import threading
 import time
 
 from impairment.config import RuntimeSettings, load_initial_config
+from impairment.health import Heartbeat
 from impairment.network import ImpairmentModel, make_rng
 from impairment.relay import TOPIC_CONFIG, TOPIC_IN, TOPIC_OUT, Relay, create_client
 
 log = logging.getLogger("network_impairment")
+
+STARTUP_POLL_S = 0.2
 
 
 def main() -> int:
@@ -40,9 +43,11 @@ def main() -> int:
     log.info("Initial network settings from %s: %s", settings.config_path, initial.network.describe())
 
     stop = threading.Event()
-    connected = threading.Event()
+    subscribed = threading.Event()
+    heartbeat = Heartbeat(settings.health_file)
+    heartbeat.clear()
     relay_ref: dict[str, Relay] = {}
-    client = create_client(settings, relay_ref, connected)
+    client = create_client(settings, relay_ref, subscribed)
     relay = Relay(client, model)
     relay_ref["relay"] = relay
 
@@ -61,18 +66,27 @@ def main() -> int:
     log.info("Relaying %s -> %s, settings from %s", TOPIC_IN, TOPIC_OUT, TOPIC_CONFIG)
 
     started = time.monotonic()
+    next_stats = started + settings.stats_interval_s
     try:
         while not stop.is_set():
-            wait_s = settings.stats_interval_s
+            if subscribed.is_set() and dispatcher.is_alive():
+                heartbeat.beat()
+            now = time.monotonic()
+            if now >= next_stats:
+                log.info("%s | %s", relay.snapshot().describe(), relay.settings.describe())
+                next_stats += settings.stats_interval_s
+            wait_s = min(settings.heartbeat_interval_s, next_stats - now)
+            if not subscribed.is_set():
+                wait_s = min(wait_s, STARTUP_POLL_S)
             if settings.duration_s:
-                remaining = settings.duration_s - (time.monotonic() - started)
+                remaining = settings.duration_s - (now - started)
                 if remaining <= 0:
                     break
                 wait_s = min(wait_s, remaining)
-            if stop.wait(wait_s):
+            if stop.wait(max(0.0, wait_s)):
                 break
-            log.info("%s | %s", relay.snapshot().describe(), relay.settings.describe())
     finally:
+        heartbeat.clear()
         relay.stop()
         dispatcher.join(timeout=5)
         log.info("Final: %s", relay.snapshot().describe())

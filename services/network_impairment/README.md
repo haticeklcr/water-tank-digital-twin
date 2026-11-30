@@ -45,6 +45,18 @@ The relay logs the active settings at startup and on every change, and every `ST
 | `LOG_LEVEL` | `INFO` | Log level |
 | `STATS_INTERVAL_S` | `30` | Interval of the counter log line |
 | `RUN_DURATION_S` | `0` | Stop after this many seconds; `0` runs until stopped |
+| `HEALTH_FILE` | `<temp dir>/network_impairment.health` (image: `/tmp/network_impairment.health`) | Heartbeat file read by the health check |
+| `HEARTBEAT_INTERVAL_S` | `5` | Interval of the heartbeat |
+| `HEALTH_MAX_AGE_S` | `15` | Health check only: maximum age of the heartbeat |
+
+## Health check
+
+The relay writes a heartbeat file every `HEARTBEAT_INTERVAL_S` seconds, but only after the broker has confirmed both subscriptions and while the dispatcher thread is running. The image's `HEALTHCHECK` runs `python -m impairment.health`, which reports the container as unhealthy when the heartbeat is missing or older than `HEALTH_MAX_AGE_S`. The simulator waits for this state (`depends_on: condition: service_healthy`), so no raw telemetry is published before the relay can forward it.
+
+```powershell
+docker inspect --format "{{.State.Health.Status}}" wt-network-impairment
+docker exec wt-network-impairment python -m impairment.health
+```
 
 ## Stale retained settings
 
