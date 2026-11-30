@@ -1,0 +1,27 @@
+# Shared Runtime Helpers (`wt_common`)
+
+**Owner:** Role B · **Used by:** `services/control`, `services/twin`
+
+Code that both Role B services need in exactly the same form, kept in one place:
+
+| Function | Purpose |
+|---|---|
+| `read_env_file` | Reads `KEY=VALUE` lines from the local `.env` (host runs only) |
+| `load_runtime_settings` | D-014 settings: `MQTT_HOST`, `MQTT_PORT`, `MQTT_CLIENT_ID` (defaults to the service name), `RUN_DURATION_S` |
+| `configure_logging` | Logs to stdout with the level from `LOG_LEVEL` |
+| `run_mqtt_service` | Connects, subscribes, dispatches each message to the service's handler, reconnects automatically, stops cleanly on SIGINT/SIGTERM or after `RUN_DURATION_S` |
+
+The services keep all domain logic (hysteresis, twin model, payloads) in their own folders.
+
+## Use
+
+- **Host:** install once into the virtual environment: `.venv\Scripts\python.exe -m pip install -e services\common`
+- **Docker:** each service image copies `wt_common` from the named build context `common` (see the service READMEs). No extra package installation is needed in the image.
+- **Tests of the services:** `pytest.ini` adds `../common` to `pythonpath`.
+
+## Tests
+
+```powershell
+Set-Location services\common
+..\..\.venv\Scripts\python.exe -m pytest
+```

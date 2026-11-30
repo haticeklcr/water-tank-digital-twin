@@ -10,14 +10,14 @@ import json
 import logging
 import math
 import os
-import signal
-import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
 import yaml
+from wt_common import runtime
+from wt_common.runtime import RuntimeSettings
 
 SERVICE_NAME = "twin"
 SCHEMA_VERSION = "0.1"
@@ -60,14 +60,6 @@ class Telemetry:
     pump_state: str
 
 
-@dataclass(frozen=True)
-class RuntimeSettings:
-    """Runtime settings defined by the D-014 convention."""
-
-    mqtt_host: str
-    mqtt_port: int
-    client_id: str
-    run_duration_s: float
 
 
 def load_tank_params(path: Path) -> TankParams:
@@ -88,39 +80,9 @@ def load_tank_params(path: Path) -> TankParams:
     return params
 
 
-def read_env_file(path: Path) -> dict[str, str]:
-    """Parse simple KEY=VALUE lines from a local .env file."""
-    values: dict[str, str] = {}
-    if not path.exists():
-        return values
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        values[key.strip()] = value.strip()
-    return values
-
-
 def load_runtime_settings() -> RuntimeSettings:
-    """Read runtime settings from the environment or the local .env file."""
-    file_values = read_env_file(ENV_FILE)
-
-    def setting(name: str, default: str) -> str:
-        return os.environ.get(name) or file_values.get(name) or default
-
-    port_text = setting("MQTT_PORT", "1883")
-    if not port_text.isdigit():
-        raise ValueError(f"invalid MQTT_PORT: {port_text!r}")
-    duration = float(setting("RUN_DURATION_S", "0"))
-    if not math.isfinite(duration) or duration < 0:
-        raise ValueError("RUN_DURATION_S must be >= 0 (0 means run until stopped)")
-    return RuntimeSettings(
-        mqtt_host=setting("MQTT_HOST", "localhost"),
-        mqtt_port=int(port_text),
-        client_id=setting("MQTT_CLIENT_ID", SERVICE_NAME),
-        run_duration_s=duration,
-    )
+    """Read the D-014 runtime settings of this service."""
+    return runtime.load_runtime_settings(SERVICE_NAME, ENV_FILE)
 
 
 def _is_number(value: object) -> bool:
@@ -259,96 +221,66 @@ class TwinService:
         return payload
 
 
-def run(service: TwinService, settings: RuntimeSettings) -> None:
-    """Connect to the broker and process messages until stopped."""
-    host, port = settings.mqtt_host, settings.mqtt_port
-    client = mqtt.Client(
-        mqtt.CallbackAPIVersion.VERSION2, client_id=settings.client_id
-    )
-    client.reconnect_delay_set(min_delay=1, max_delay=10)
+def handle_message(service: TwinService, topic: str, payload: bytes) -> dict | None:
+    """Route one MQTT message to the twin and return a twin/state to publish."""
+    if topic == PUMP_COMMAND_TOPIC:
+        command = parse_pump_command(payload)
+        if command is None:
+            log.warning("Ignored invalid message on %s", topic)
+            return None
+        service.handle_pump_command(command)
+        log.info("Pump command received: %s", command)
+        return None
+    telemetry = parse_telemetry(payload)
+    if telemetry is None:
+        log.warning("Ignored invalid message on %s", topic)
+        return None
+    return service.handle_telemetry(telemetry, int(time.time() * 1000))
 
-    def on_connect(client, userdata, flags, reason_code, properties):
-        if reason_code.is_failure:
-            log.error("Connection refused: %s", reason_code)
-            return
-        log.info("Connected to %s:%d as '%s'", host, port, settings.client_id)
-        client.subscribe(
-            [(TELEMETRY_TOPIC, TELEMETRY_QOS), (PUMP_COMMAND_TOPIC, PUMP_COMMAND_QOS)]
+
+def log_twin_state(state: dict) -> None:
+    """Log telemetry gaps and a periodic summary of the twin state."""
+    if state["missed_messages"]:
+        log.warning(
+            "Telemetry gap: %d message(s) missed before seq=%d",
+            state["missed_messages"],
+            state["telemetry_seq"],
         )
-        log.info("Subscribed to %s and %s", TELEMETRY_TOPIC, PUMP_COMMAND_TOPIC)
+    if state["seq"] % 10 == 0:
+        log.info(
+            "seq=%d telemetry_seq=%d level_est=%.4f m residual=%+.4f m "
+            "sync_lag=%d ms",
+            state["seq"],
+            state["telemetry_seq"],
+            state["level_est_m"],
+            state["residual_m"],
+            state["sync_lag_ms"],
+        )
 
-    def on_disconnect(client, userdata, flags, reason_code, properties):
-        if reason_code.is_failure:
-            log.warning("Disconnected (%s), reconnecting", reason_code)
-        else:
-            log.info("Disconnected")
 
-    def on_message(client, userdata, message):
-        if message.topic == PUMP_COMMAND_TOPIC:
-            command = parse_pump_command(message.payload)
-            if command is None:
-                log.warning("Ignored invalid message on %s", message.topic)
-                return
-            service.handle_pump_command(command)
-            log.info("Pump command received: %s", command)
-            return
-        telemetry = parse_telemetry(message.payload)
-        if telemetry is None:
-            log.warning("Ignored invalid message on %s", message.topic)
-            return
-        state = service.handle_telemetry(telemetry, int(time.time() * 1000))
+def make_message_handler(service: TwinService) -> runtime.MessageHandler:
+    """Return the MQTT message handler of the twin service."""
+
+    def on_message(client: mqtt.Client, topic: str, payload: bytes) -> None:
+        state = handle_message(service, topic, payload)
         if state is None:
             return
-        payload = json.dumps(state, separators=(",", ":"), allow_nan=False)
-        client.publish(TWIN_STATE_TOPIC, payload, qos=TWIN_STATE_QOS)
-        if state["missed_messages"]:
-            log.warning(
-                "Telemetry gap: %d message(s) missed before seq=%d",
-                state["missed_messages"],
-                state["telemetry_seq"],
-            )
-        if state["seq"] % 10 == 0:
-            log.info(
-                "seq=%d telemetry_seq=%d level_est=%.4f m residual=%+.4f m "
-                "sync_lag=%d ms",
-                state["seq"],
-                state["telemetry_seq"],
-                state["level_est_m"],
-                state["residual_m"],
-                state["sync_lag_ms"],
-            )
+        encoded = json.dumps(state, separators=(",", ":"), allow_nan=False)
+        client.publish(TWIN_STATE_TOPIC, encoded, qos=TWIN_STATE_QOS)
+        log_twin_state(state)
 
-    def stop(signum, frame):
-        log.info("Stopping")
-        client.disconnect()
-
-    client.on_connect = on_connect
-    client.on_disconnect = on_disconnect
-    client.on_message = on_message
-    signal.signal(signal.SIGINT, stop)
-    signal.signal(signal.SIGTERM, stop)
-
-    if settings.run_duration_s > 0:
-        timer = threading.Timer(settings.run_duration_s, stop, args=(None, None))
-        timer.daemon = True
-        timer.start()
-
-    client.connect_async(host, port, keepalive=30)
-    client.loop_forever(retry_first_connection=True)
+    return on_message
 
 
 def main() -> int:
     """Entry point of the twin service."""
-    logging.basicConfig(
-        level=os.environ.get("LOG_LEVEL", "INFO"),
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+    runtime.configure_logging()
     config_path = Path(os.environ.get("CONFIG_PATH", DEFAULT_CONFIG_PATH))
     try:
         params = load_tank_params(config_path)
         settings = load_runtime_settings()
-    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
-        log.error("Startup failed: %s", exc)
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError):
+        log.exception("Startup failed")
         return 1
     log.info(
         "Tank %s: area=%.3f m2 inflow=%.4f m3/s pump=%.4f m3/s from %s",
@@ -358,7 +290,12 @@ def main() -> int:
         params.pump_flow_m3s,
         config_path,
     )
-    run(TwinService(params), settings)
+    runtime.run_mqtt_service(
+        settings,
+        [(TELEMETRY_TOPIC, TELEMETRY_QOS), (PUMP_COMMAND_TOPIC, PUMP_COMMAND_QOS)],
+        make_message_handler(TwinService(params)),
+        log,
+    )
     return 0
 
 

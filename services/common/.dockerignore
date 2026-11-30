@@ -1,0 +1,9 @@
+tests/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+pytest.ini
+requirements-dev.txt
+pyproject.toml

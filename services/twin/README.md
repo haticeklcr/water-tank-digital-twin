@@ -41,12 +41,17 @@ residual(k)   = level_measured(k) − level_pred(k)
 
 ## Run on the host
 
+The service imports the shared helpers from `services/common` (`wt_common`), which are installed once into the virtual environment in editable mode:
+
 ```powershell
 .venv\Scripts\python.exe -m pip install -r services\twin\requirements.txt
+.venv\Scripts\python.exe -m pip install -e services\common
 .venv\Scripts\python.exe services\twin\twin_service.py
 ```
 
 ## Tests
+
+The tests find `wt_common` through `pythonpath` in `pytest.ini`; no installation is needed.
 
 ```powershell
 Set-Location services\twin
@@ -60,11 +65,20 @@ The tests cover the mass balance, a step-by-step comparison with `samples/ground
 
 The image installs hash-locked wheels only (D-017). After a change in `requirements.txt`, regenerate `requirements.lock` as described in `services/simulator/README.md`.
 
+The build uses this folder as its context and `services/common` as an additional named context `common`, from which `wt_common` is copied:
+
+```powershell
+docker build --build-context common=services\common -t wt-twin:dev services\twin
+```
+
 ## Compose integration (for Role C)
 
 ```yaml
   twin:
-    build: ./services/twin
+    build:
+      context: ./services/twin
+      additional_contexts:
+        common: ./services/common
     container_name: wt-twin
     restart: unless-stopped
     environment:
