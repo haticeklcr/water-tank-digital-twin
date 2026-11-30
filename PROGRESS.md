@@ -140,7 +140,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - `services/influx_writer/`: stores all nine contract topics, including `tank/telemetry/raw`; unit tests, hash-locked image (D-017), data model recorded (D-019)
   - D-014 and D-017 accepted
   - PR #5 merged (InfluxDB, `influx_writer`, D-018, D-019); SonarCloud findings fixed (D-020)
-  - `simulator`, `network_impairment` and `fault_injection` (profile `experiment`) added to `docker-compose.yml` (D-015)
+  - `simulator`, `network_impairment` and `fault_injection` (profile `experiment`) added to `docker-compose.yml` (D-015); `twin` and `control` added from the Role B snippets
 - **Next:** Node-RED live level dashboard; `ruff.toml`; state error and threshold violation script for Phase 2; switch the simulator to `service_healthy` on the relay once its health check is on `main`
 - **Blocked by:** None
 - **References added:** 0 / 3

@@ -75,7 +75,7 @@ cp .env.example .env
 docker compose up -d --build
 docker compose ps
 ```
-The stack is ready when `wt-mosquitto` and `wt-influxdb` show `(healthy)` and `wt-influx-writer`, `wt-network-impairment` and `wt-simulator` are `Up`. The simulator then publishes telemetry every second; the twin, control and Node-RED dashboard are added during Phase 1.
+The stack is ready when `wt-mosquitto` and `wt-influxdb` show `(healthy)` and the other containers are `Up`. The simulator publishes telemetry every second, the twin mirrors it and the control service switches the pump; the Node-RED dashboard is added during Phase 1.
 
 | Container | Role |
 |---|---|
@@ -84,6 +84,8 @@ The stack is ready when `wt-mosquitto` and `wt-influxdb` show `(healthy)` and `w
 | `wt-influx-writer` | Stores every topic in InfluxDB |
 | `wt-network-impairment` | Relays `tank/telemetry/raw` to `tank/telemetry` with configurable delay and loss |
 | `wt-simulator` | Simulated tank: telemetry and ground truth |
+| `wt-twin` | Digital twin: prediction, residual, `twin/state` and alerts |
+| `wt-control` | Hysteresis control of the virtual pump (`pump/command`) |
 
 ### Run an experiment scenario
 `fault_injection` has the compose profile `experiment`, so `docker compose up` does not start it. It runs as a one-shot job against the running stack:
