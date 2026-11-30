@@ -21,6 +21,8 @@
 | D-013 | 2026-11-29 | Public repository so that branch protection is enforced | Accepted | All |
 | D-014 | 2026-11-30 | Runtime configuration convention for all services | Proposed | A, all |
 | D-015 | 2026-11-30 | Role A services run through a compose overlay until Role C integrates them | Accepted | A, C |
+| D-018 | 2026-11-30 | InfluxDB 2.7 as the time-series database | Proposed | C |
+| D-019 | 2026-11-30 | Data model written by `influx_writer` | Proposed | C |
 
 ---
 
@@ -121,3 +123,30 @@
 - **Context:** `docker-compose.yml` is owned by Role C (D-001), who is extending it in parallel.
 - **Decision:** `services/simulator/compose.dev.yml` adds `simulator` and `network_impairment` on top of the main file (`docker compose -f docker-compose.yml -f services/simulator/compose.dev.yml up -d --build`). A ready-to-use snippet for the main file is in `services/simulator/README.md`. The overlay is deleted once Role C adds both services.
 - **Consequences:** Role A can test in containers without editing Role C's file and without merge conflicts.
+
+## D-018 – InfluxDB 2.7 as the time-series database
+
+- **Context:** Every contract topic must be stored for the dashboard history and for the evaluation in Phase 5. Since 15 September 2026 the `latest` tag of the official InfluxDB Docker image points to InfluxDB 3 Core, so the major version has to be chosen and pinned explicitly.
+- **Alternatives:**
+
+| Option | Advantages | Disadvantages |
+|---|---|---|
+| (a) InfluxDB 2.7 (`influxdb:2.7`) | Single container with a built-in web UI; automatic first-time setup through `DOCKER_INFLUXDB_INIT_*` variables; mature Python client and Node-RED nodes; no limit on querying historical ranges | Previous generation; queries in Flux or InfluxQL instead of SQL |
+| (b) InfluxDB 3 Core (`influxdb:3-core`) | Current generation; SQL queries | Needs a separate container (InfluxDB 3 Explorer) for a UI; token created by a manual command; long historical range queries are an Enterprise feature; fewer client examples |
+
+- **Decision:** Option (a). The image tag is pinned to `influxdb:2.7`. User, organization (`n22`), bucket (`water_tank`, infinite retention) and API token are created on first start from the local `.env` (D-003, D-013). A healthcheck (`influx ping`) lets dependent services wait with `condition: service_healthy`.
+- **Consequences:** One extra container with a UI for inspecting raw data during development. The values in `.env.example` are local development credentials and are listed as a security limitation in the report. The setup variables only apply to an empty data volume; changing them later requires `docker compose down -v`, which deletes all stored data.
+
+## D-019 – Data model written by `influx_writer`
+
+- **Context:** Metrics in Phase 5 (state error, synchronization lag, message loss, detection time, false alarms) are computed from the stored data, so the mapping from MQTT messages to InfluxDB points must be fixed before experiments start. InfluxDB fixes the type of a field when it is first written, and two points with the same measurement, tag set and timestamp overwrite each other.
+- **Decision:** `influx_writer` subscribes to all nine topics of `CONTRACT.md` Section 2 with the contract QoS and maps each message to one point:
+  - **Measurement:** topic with `/` replaced by `_` (`tank/telemetry/raw` → `tank_telemetry_raw`).
+  - **Time:** `ts × 10⁶ + (seq mod 10⁶)` in nanoseconds. Truncating to milliseconds returns the payload `ts` exactly; the offset prevents two messages with the same `ts` (e.g. two alerts in the same millisecond) from overwriting each other.
+  - **Tags:** string values of `schema_version`, `source`, `tank_id`, `type`, `state`, `severity`, `event`, `action`, `command`, `reason`, `health`, `fault_id`.
+  - **Fields:** every other payload field, plus `received_ts` (writer receive time, epoch ms).
+  - **Types:** top-level `seq`, `missed_messages` and keys ending in `_seq`, `_ts`, `_ms`, `_count` are integers; every other number is a float. Booleans and strings are kept.
+  - **Nested objects and lists:** `evidence` and `params` are flattened with `_` (values always float); lists of strings are joined with `,` and counted in `<key>_count` (`active_faults`, `active_faults_count`).
+  - **Invalid messages:** invalid JSON, non-finite numbers or a missing envelope field are logged, counted and skipped.
+- **Alternatives considered:** Storing the raw JSON payload as one string field (simple, but every query would need to parse JSON); using `seq` as a tag (avoids overwrites, but creates one series per message).
+- **Consequences:** `tank_telemetry_raw` and `tank_telemetry` can be compared by `seq` to measure message loss, and `received_ts − ts` gives the delivery delay. Unknown fields are stored without code changes. Details and the full topic table are in `services/influx_writer/README.md`.
