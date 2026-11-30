@@ -75,7 +75,24 @@ cp .env.example .env
 docker compose up -d --build
 docker compose ps
 ```
-The stack is ready when `wt-mosquitto` and `wt-influxdb` show `(healthy)` and `wt-influx-writer` is `Up`. Further services are added during Phase 1.
+The stack is ready when `wt-mosquitto` and `wt-influxdb` show `(healthy)` and `wt-influx-writer`, `wt-network-impairment` and `wt-simulator` are `Up`. The simulator then publishes telemetry every second; the twin, control and Node-RED dashboard are added during Phase 1.
+
+| Container | Role |
+|---|---|
+| `wt-mosquitto` | MQTT broker |
+| `wt-influxdb` | Time-series storage |
+| `wt-influx-writer` | Stores every topic in InfluxDB |
+| `wt-network-impairment` | Relays `tank/telemetry/raw` to `tank/telemetry` with configurable delay and loss |
+| `wt-simulator` | Simulated tank: telemetry and ground truth |
+
+### Run an experiment scenario
+`fault_injection` has the compose profile `experiment`, so `docker compose up` does not start it. It runs as a one-shot job against the running stack:
+
+```bash
+docker compose --profile experiment run --rm fault_injection
+docker compose --profile experiment run --rm fault_injection --scenario /app/experiments/scenarios/s1_leak.yaml
+```
+The first command validates every scenario file and exits; the second runs scenario S1. Scenarios are described in `experiments/scenarios/README.md`.
 
 | Service | Address on the host | Notes |
 |---|---|---|

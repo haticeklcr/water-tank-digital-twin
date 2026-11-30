@@ -64,6 +64,62 @@ services:
     networks:
       - iot-net
 
+  network_impairment:
+    build: ./services/network_impairment
+    container_name: wt-network-impairment
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_CLIENT_ID: network_impairment
+      LOG_LEVEL: INFO
+      STATS_INTERVAL_S: "30"
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - iot-net
+
+  simulator:
+    build: ./services/simulator
+    container_name: wt-simulator
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_CLIENT_ID: simulator
+      CONFIG_PATH: /app/config/tank_params.yaml
+      LOG_LEVEL: INFO
+    volumes:
+      - ./config:/app/config:ro
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      network_impairment:
+        condition: service_started
+      influx_writer:
+        condition: service_started
+    networks:
+      - iot-net
+
+  fault_injection:
+    build: ./services/fault_injection
+    profiles:
+      - experiment
+    restart: "no"
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_CLIENT_ID: fault_injection
+      LOG_LEVEL: INFO
+    volumes:
+      - ./experiments:/app/experiments:ro
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - iot-net
+
 volumes:
   mosquitto-data:
   influxdb-data:
