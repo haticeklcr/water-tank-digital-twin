@@ -22,6 +22,7 @@
 | D-014 | 2026-11-30 | Runtime configuration convention for all services | Proposed | A, all |
 | D-015 | 2026-11-30 | Role A services run through a compose overlay until Role C integrates them | Accepted | A, C |
 | D-016 | 2026-11-30 | Fault scenario set v1 frozen; separate calibration and evaluation seeds | Proposed | A, B |
+| D-017 | 2026-11-30 | Docker images install hash-locked, pre-built wheels only | Proposed | A, all |
 
 ---
 
@@ -115,7 +116,7 @@
 
 - **Context:** Six Python services are written by three members and run both on the host (development) and in containers. Inconsistent setting names would make `docker-compose.yml` hard to maintain.
 - **Decision (proposed by A):** Every service reads `MQTT_HOST`, `MQTT_PORT`, `MQTT_CLIENT_ID` (equal to the service name), `LOG_LEVEL` and, if it needs shared parameters, `CONFIG_PATH`. In containers `MQTT_HOST=mosquitto`, `MQTT_PORT=1883`, and `./config` is mounted read-only at `/app/config`. Optional `RUN_DURATION_S` stops a service after a given time (`0` = run until stopped). Services log to stdout, handle SIGTERM for a clean shutdown, and run as a non-root user on `python:3.12-slim`.
-- **Consequences:** The same code runs unchanged on the host and in Docker. Unique client IDs prevent the message loss reported in [A1]. Requires acceptance by B and C.
+- **Consequences:** The same code runs unchanged on the host and in Docker. Unique client IDs prevent the message loss reported in [A1]. Accepted by B on 2026-11-30 (PR #3 review); acceptance by C pending.
 
 ## D-015 – Role A services run through a compose overlay until Role C integrates them
 
@@ -129,3 +130,9 @@
 - **Decision (proposed by A):** `experiments/scenarios/` defines scenario set v1 (S0 baseline, S1 leak, S2 stuck sensor, S3 pump failure) with fixed fault windows and magnitudes, frozen before detection thresholds are tuned. Each scenario has 3 calibration seeds and 5 evaluation seeds, unique across scenarios. Detection thresholds and windows (Role B) are tuned on calibration runs only; all reported results use evaluation runs only. Changes to set v1 require approval from A, B and C.
 - **Rationale for magnitudes:** see `experiments/scenarios/README.md` (leak +50 % net decrease, stuck sensor 150 s, pump failure 400 s overlapping at least 200 s of pump-on time).
 - **Consequences:** Results are less likely to be over-fitted to the evaluated runs, and different seeds place the faults in different phases of the control cycle. Requires acceptance by B.
+
+## D-017 – Docker images install hash-locked, pre-built wheels only
+
+- **Context:** SonarCloud flagged the Dockerfiles of PR #3: dependencies were pinned by version but not locked by content, and pip could build packages from source and run their setup scripts.
+- **Decision (applied to Role A services, proposed for all):** Each service keeps `requirements.txt` for local development and adds `requirements.lock` with SHA-256 hashes of the Linux CPython 3.12 wheels (x86_64 and aarch64). Images run `pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.lock`; a hash mismatch stops the build.
+- **Consequences:** Images are reproducible and protected against tampered packages. When a dependency changes, both files must be updated.
