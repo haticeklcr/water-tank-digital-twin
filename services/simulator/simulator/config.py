@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -80,6 +80,7 @@ class RuntimeSettings:
     config_path: Path
     log_level: str
     duration_s: float
+    random_seed: int | None = None
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "RuntimeSettings":
@@ -94,6 +95,10 @@ class RuntimeSettings:
             raise ValueError(f"RUN_DURATION_S must be a number, got '{duration_text}'") from exc
         if duration_s < 0:
             raise ValueError("RUN_DURATION_S must be >= 0 (0 means run until stopped)")
+        seed_text = source.get("RANDOM_SEED", "").strip()
+        if seed_text and not seed_text.lstrip("-").isdigit():
+            raise ValueError(f"RANDOM_SEED must be an integer, got '{seed_text}'")
+        random_seed = int(seed_text) if seed_text else None
         return cls(
             mqtt_host=source.get("MQTT_HOST", "localhost"),
             mqtt_port=int(port_text),
@@ -101,6 +106,7 @@ class RuntimeSettings:
             config_path=Path(source.get("CONFIG_PATH", "/app/config/tank_params.yaml")),
             log_level=source.get("LOG_LEVEL", "INFO").upper(),
             duration_s=duration_s,
+            random_seed=random_seed,
         )
 
 
@@ -215,6 +221,12 @@ def parse_config(data: dict[str, Any]) -> SimulatorConfig:
         sensor=sensor,
         faults=faults,
     )
+
+
+def with_seed(config: SimulatorConfig, seed: int | None) -> SimulatorConfig:
+    if seed is None:
+        return config
+    return replace(config, simulation=replace(config.simulation, random_seed=seed))
 
 
 def load_config(path: Path | str) -> SimulatorConfig:
