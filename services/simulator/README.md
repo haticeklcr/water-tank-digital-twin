@@ -11,7 +11,15 @@ Simulates a single water tank in real time and publishes sensor telemetry and gr
 - Sensor reading = true level + Gaussian noise (`sensor.level_noise_std_m`), limited to the sensor range.
 - Fixed-rate loop (`simulation.publish_period_s`); late ticks are logged and caught up.
 - Keeps simulating while the broker is unavailable and reconnects automatically (1–30 s back-off).
-- Fault hooks for Phase 3 are implemented in the model (leak ramp, pump delivered-flow ratio, stuck sensor) but not yet connected to MQTT.
+- Applies faults received on `faults/control` at the start of the next step and announces each change on `faults/events` with the `telemetry_seq` of the first affected message:
+
+| Fault | Effect | Parameters (defaults from `config/tank_params.yaml`) |
+|---|---|---|
+| `LEAK` | Leak flow ramps linearly to its maximum (plant fault) | `max_rate_m3s`, `ramp_s` |
+| `STUCK_SENSOR` | Level reading frozen at its last value; true level keeps changing | – |
+| `PUMP_FAILURE` | Pump delivers only a fraction of its flow while its state is still reported (actuator fault) | `delivered_flow_ratio` |
+
+  Only one fault of each type can be active at a time; a `STOP` must use the same `fault_id` as the `START`. Invalid or conflicting commands are logged and ignored. Active faults are listed in `active_faults` of `tank/groundtruth`.
 
 ## MQTT interface (see `CONTRACT.md`)
 
@@ -19,7 +27,9 @@ Simulates a single water tank in real time and publishes sensor telemetry and gr
 |---|---|---|---|
 | Publish | `tank/telemetry/raw` | 0 | Sensor readings; relayed to `tank/telemetry` by `network_impairment` |
 | Publish | `tank/groundtruth` | 1 | True state, same `seq` and `ts` as the telemetry of the same step |
+| Publish | `faults/events` | 1 | `STARTED` / `STOPPED` when a fault takes effect (authoritative fault times) |
 | Subscribe | `pump/command` | 1 | `command` = `ON` / `OFF`; applied at the start of the next step; invalid payloads are logged and ignored |
+| Subscribe | `faults/control` | 1 | Fault requests from `fault_injection` or the dashboard |
 
 ## Configuration
 
@@ -31,6 +41,7 @@ Simulates a single water tank in real time and publishes sensor telemetry and gr
 | `CONFIG_PATH` | `/app/config/tank_params.yaml` | Shared tank parameters |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `RUN_DURATION_S` | `0` | Stop after this many seconds; `0` runs until stopped |
+| `RANDOM_SEED` | from `simulation.random_seed` | Overrides the seed, e.g. with a scenario seed from `experiments/scenarios/` |
 
 The service validates `config/tank_params.yaml` at start-up and exits with a clear message if a value is invalid.
 

@@ -11,16 +11,23 @@ from typing import Any, Callable, Protocol
 import paho.mqtt.client as mqtt
 
 from simulator.config import RuntimeSettings, SimulatorConfig
+from simulator.faults import FaultManager, FaultTransition
 from simulator.messages import (
+    QOS_FAULTS,
     QOS_GROUNDTRUTH,
     QOS_PUMP_COMMAND,
     QOS_TELEMETRY,
+    TOPIC_FAULTS_CONTROL,
+    TOPIC_FAULTS_EVENTS,
     TOPIC_GROUNDTRUTH,
     TOPIC_PUMP_COMMAND,
     TOPIC_TELEMETRY_RAW,
+    FaultCommand,
+    build_fault_event,
     build_groundtruth,
     build_telemetry,
     encode,
+    parse_fault_command,
     parse_pump_command,
 )
 from simulator.model import TankModel
@@ -50,8 +57,10 @@ class SimulatorService:
         self._sleep = sleep if sleep is not None else self._stop.wait
         self.model = TankModel(config)
         self.sensor = SensorModel(config)
-        self._commands: queue.Queue[str] = queue.Queue()
+        self.faults = FaultManager(config, self.model, self.sensor)
+        self._commands: queue.Queue[tuple[str, str | FaultCommand]] = queue.Queue()
         self._seq = 0
+        self._fault_event_seq = 0
         self.connected = threading.Event()
 
     @property
@@ -67,17 +76,18 @@ class SimulatorService:
         except ValueError as exc:
             log.warning("Ignoring invalid pump command: %s", exc)
             return
-        self._commands.put(command)
+        self._commands.put(("pump", command))
+
+    def handle_fault_command(self, raw: bytes | str) -> None:
+        try:
+            command = parse_fault_command(raw)
+        except ValueError as exc:
+            log.warning("Ignoring invalid fault command: %s", exc)
+            return
+        self._commands.put(("fault", command))
 
     def tick(self) -> None:
-        while True:
-            try:
-                command = self._commands.get_nowait()
-            except queue.Empty:
-                break
-            if command != self.model.pump_state:
-                log.info("Pump %s -> %s", self.model.pump_state, command)
-            self.model.set_pump(command)
+        transitions = self._apply_pending_commands()
 
         state = self.model.step(self._config.simulation.step_s)
         reading = self.sensor.read(state)
@@ -86,15 +96,24 @@ class SimulatorService:
         tank_id = self._config.tank.tank_id
 
         telemetry = build_telemetry(tank_id, reading, ts_ms, seq)
-        groundtruth = build_groundtruth(tank_id, state, [], ts_ms, seq, telemetry_seq=seq)
+        groundtruth = build_groundtruth(
+            tank_id, state, self.faults.active_faults, ts_ms, seq, telemetry_seq=seq
+        )
         self._publish(TOPIC_TELEMETRY_RAW, encode(telemetry), QOS_TELEMETRY)
         self._publish(TOPIC_GROUNDTRUTH, encode(groundtruth), QOS_GROUNDTRUTH)
+        for transition in transitions:
+            event = build_fault_event(
+                transition.fault_id, transition.type, transition.event,
+                telemetry_seq=seq, ts_ms=ts_ms, seq=self._fault_event_seq,
+            )
+            self._publish(TOPIC_FAULTS_EVENTS, encode(event), QOS_FAULTS)
+            self._fault_event_seq += 1
         self._seq += 1
 
         if seq % 10 == 0:
             log.info(
-                "seq=%d level=%.4f m (measured %.4f m) pump=%s",
-                seq, state.level_m, reading.level_m, state.pump_state,
+                "seq=%d level=%.4f m (measured %.4f m) pump=%s faults=%s",
+                seq, state.level_m, reading.level_m, state.pump_state, self.faults.active_faults,
             )
 
     def run(self, duration_s: float = 0.0) -> int:
@@ -117,6 +136,22 @@ class SimulatorService:
         log.info("Simulation stopped after %d steps", self._seq)
         return self._seq
 
+    def _apply_pending_commands(self) -> list[FaultTransition]:
+        transitions: list[FaultTransition] = []
+        while True:
+            try:
+                kind, command = self._commands.get_nowait()
+            except queue.Empty:
+                return transitions
+            if kind == "pump":
+                if command != self.model.pump_state:
+                    log.info("Pump %s -> %s", self.model.pump_state, command)
+                self.model.set_pump(command)
+            else:
+                transition = self.faults.apply(command)
+                if transition is not None:
+                    transitions.append(transition)
+
     def _publish(self, topic: str, payload: str, qos: int) -> None:
         result = self._publisher.publish(topic, payload, qos=qos)
         rc = getattr(result, "rc", mqtt.MQTT_ERR_SUCCESS)
@@ -133,7 +168,7 @@ def create_client(settings: RuntimeSettings, service_ref: dict[str, SimulatorSer
             log.error("Connection to broker refused: %s", reason_code)
             return
         log.info("Connected to %s:%d as '%s'", settings.mqtt_host, settings.mqtt_port, settings.client_id)
-        client.subscribe(TOPIC_PUMP_COMMAND, qos=QOS_PUMP_COMMAND)
+        client.subscribe([(TOPIC_PUMP_COMMAND, QOS_PUMP_COMMAND), (TOPIC_FAULTS_CONTROL, QOS_FAULTS)])
         service_ref["service"].connected.set()
 
     def on_disconnect(client, userdata, flags, reason_code, properties):
@@ -146,6 +181,8 @@ def create_client(settings: RuntimeSettings, service_ref: dict[str, SimulatorSer
     def on_message(client, userdata, message):
         if message.topic == TOPIC_PUMP_COMMAND:
             service_ref["service"].handle_pump_command(message.payload)
+        elif message.topic == TOPIC_FAULTS_CONTROL:
+            service_ref["service"].handle_fault_command(message.payload)
 
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect
