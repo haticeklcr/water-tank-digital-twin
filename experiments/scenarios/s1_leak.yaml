@@ -1,0 +1,29 @@
+schema_version: "0.1"
+scenario_id: S1
+name: leak
+description: >
+  An incipient tank leak ramps up to 2 L/s over 30 s, stays active for 300 s and
+  is then repaired. With the pump off, the net level decrease grows from 4 mm/s
+  to 6 mm/s (+50 %). The 300 s after the repair show whether the alert clears
+  and whether false alarms follow.
+duration_s: 900
+seeds:
+  calibration: [111, 112, 113]
+  evaluation: [211, 212, 213, 214, 215]
+network:
+  delay_ms: 0
+  jitter_ms: 0
+  loss_pct: 0.0
+events:
+  - at_s: 300
+    fault_id: s1-leak
+    type: LEAK
+    action: START
+    params:
+      max_rate_m3s: 0.002
+      ramp_s: 30
+  - at_s: 600
+    fault_id: s1-leak
+    type: LEAK
+    action: STOP
+    params: {}

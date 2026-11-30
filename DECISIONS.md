@@ -21,6 +21,7 @@
 | D-013 | 2026-11-29 | Public repository so that branch protection is enforced | Accepted | All |
 | D-014 | 2026-11-30 | Runtime configuration convention for all services | Proposed | A, all |
 | D-015 | 2026-11-30 | Role A services run through a compose overlay until Role C integrates them | Accepted | A, C |
+| D-016 | 2026-11-30 | Fault scenario set v1 frozen; separate calibration and evaluation seeds | Proposed | A, B |
 
 ---
 
@@ -121,3 +122,10 @@
 - **Context:** `docker-compose.yml` is owned by Role C (D-001), who is extending it in parallel.
 - **Decision:** `services/simulator/compose.dev.yml` adds `simulator` and `network_impairment` on top of the main file (`docker compose -f docker-compose.yml -f services/simulator/compose.dev.yml up -d --build`). A ready-to-use snippet for the main file is in `services/simulator/README.md`. The overlay is deleted once Role C adds both services.
 - **Consequences:** Role A can test in containers without editing Role C's file and without merge conflicts.
+
+## D-016 – Fault scenario set v1 frozen; separate calibration and evaluation seeds
+
+- **Context:** If the faults are chosen or adjusted by the same team that tunes the detector, the evaluation can be biased [A2]. Running every scenario with a single seed would also always place the fault in the same phase of the control cycle.
+- **Decision (proposed by A):** `experiments/scenarios/` defines scenario set v1 (S0 baseline, S1 leak, S2 stuck sensor, S3 pump failure) with fixed fault windows and magnitudes, frozen before detection thresholds are tuned. Each scenario has 3 calibration seeds and 5 evaluation seeds, unique across scenarios. Detection thresholds and windows (Role B) are tuned on calibration runs only; all reported results use evaluation runs only. Changes to set v1 require approval from A, B and C.
+- **Rationale for magnitudes:** see `experiments/scenarios/README.md` (leak +50 % net decrease, stuck sensor 150 s, pump failure 400 s overlapping at least 200 s of pump-on time).
+- **Consequences:** Results are less likely to be over-fitted to the evaluated runs, and different seeds place the faults in different phases of the control cycle. Requires acceptance by B.
