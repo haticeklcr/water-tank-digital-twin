@@ -1,0 +1,17 @@
+schema_version: "0.1"
+scenario_id: N1-S0
+name: baseline_n1
+description: >
+  Scenario S0 (baseline) under network level N1: 200 ± 50 ms delay and 5 % loss
+  on the sensor telemetry stream (tank/telemetry). Fault events, duration and
+  seeds are identical to S0 (D-023), so differences to S0 are caused by the
+  network.
+duration_s: 1800
+seeds:
+  calibration: [101, 102, 103]
+  evaluation: [201, 202, 203, 204, 205]
+network:
+  delay_ms: 200
+  jitter_ms: 50
+  loss_pct: 5.0
+events: []
