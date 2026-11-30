@@ -13,11 +13,7 @@ import yaml
 SUPPORTED_SCHEMA_VERSIONS = {"0.1"}
 FAULT_TYPES = ("LEAK", "STUCK_SENSOR", "PUMP_FAILURE")
 FAULT_ACTIONS = ("START", "STOP")
-PACKAGE_ROOT = Path(__file__).resolve().parents[1]
-SCENARIO_DIR_CANDIDATES = (
-    PACKAGE_ROOT / "experiments" / "scenarios",
-    PACKAGE_ROOT.parents[1] / "experiments" / "scenarios",
-)
+PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 
 
 @dataclass(frozen=True)
@@ -160,14 +156,23 @@ def load_scenario(path: Path | str) -> Scenario:
         return parse_scenario(yaml.safe_load(handle))
 
 
-def default_scenarios_dir() -> Path:
+def scenario_dir_candidates(package_root: Path) -> tuple[Path, Path]:
+    """Image layout (/app/experiments) first, then the repository layout (services/<service>/../../experiments)."""
+    return (
+        package_root / "experiments" / "scenarios",
+        package_root.parent.parent / "experiments" / "scenarios",
+    )
+
+
+def default_scenarios_dir(package_root: Path = PACKAGE_ROOT) -> Path:
     configured = os.environ.get("SCENARIOS_DIR")
     if configured:
         return Path(configured)
-    for candidate in SCENARIO_DIR_CANDIDATES:
+    candidates = scenario_dir_candidates(package_root)
+    for candidate in candidates:
         if candidate.is_dir():
             return candidate
-    return SCENARIO_DIR_CANDIDATES[0]
+    return candidates[0]
 
 
 def scenario_files(base_dir: Path | str) -> dict[str, Path]:

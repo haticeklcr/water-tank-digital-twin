@@ -14,6 +14,7 @@ from fault_injection.scenario import (
     load_scenario,
     parse_scenario,
     resolve_scenario_file,
+    scenario_dir_candidates,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -163,6 +164,16 @@ def test_main_rejects_scenario_outside_folder(tmp_path, capsys):
     assert main(["--scenario", str(outside)]) == 2
     assert validate(str(tmp_path)) == 1
     assert "must be located in" in capsys.readouterr().out
+
+
+def test_scenarios_dir_in_image_layout(tmp_path, monkeypatch):
+    monkeypatch.delenv("SCENARIOS_DIR", raising=False)
+    image_root = Path(tmp_path.anchor) / "app"
+    assert scenario_dir_candidates(image_root)[0] == image_root / "experiments" / "scenarios"
+    assert scenario_dir_candidates(Path(tmp_path.anchor))[1] == Path(tmp_path.anchor) / "experiments" / "scenarios"
+    app = tmp_path / "app"
+    (app / "experiments" / "scenarios").mkdir(parents=True)
+    assert default_scenarios_dir(app) == app / "experiments" / "scenarios"
 
 
 def test_scenarios_dir_can_be_overridden(tmp_path, monkeypatch):
