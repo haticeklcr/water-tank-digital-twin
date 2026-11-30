@@ -122,7 +122,7 @@ def test_level_evolves_in_published_groundtruth(service):
 
 
 def test_duration_setting_is_parsed():
-    assert RuntimeSettings.from_env({"SIM_DURATION_S": "20"}).duration_s == 20.0
+    assert RuntimeSettings.from_env({"RUN_DURATION_S": "20"}).duration_s == 20.0
     assert RuntimeSettings.from_env({}).duration_s == 0.0
     with pytest.raises(ValueError):
-        RuntimeSettings.from_env({"SIM_DURATION_S": "-1"})
+        RuntimeSettings.from_env({"RUN_DURATION_S": "-1"})
