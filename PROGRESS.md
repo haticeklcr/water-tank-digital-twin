@@ -11,10 +11,10 @@
 | Phase | Scope | Owner(s) | Status | Closed on |
 |---|---|---|---|---|
 | 0 | Repository skeleton, interface contract, mock tools | All (skeleton built by A) | Done | 2026-11-29 |
-| 1 | Walking skeleton (end-to-end data flow) | All | Not started | |
-| 2 | Tank model, twin prediction, hysteresis control | A, B | Not started | |
-| 3 | Fault injection and detection | A, B | Not started | |
-| 4 | Network degradation (delay, loss) | A, C | Not started | |
+| 1 | Walking skeleton (end-to-end data flow) | All | In progress | |
+| 2 | Tank model, twin prediction, hysteresis control | A, B | In progress | |
+| 3 | Fault injection and detection | A, B | In progress | |
+| 4 | Network degradation (delay, loss) | A, C | In progress | |
 | 5 | Experiments, metrics, plots | C (lead), all | Not started | |
 | 6 | Report, presentation, demo | All | Not started | |
 
@@ -38,43 +38,43 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 
 | ID | Commitment | Status | Evidence |
 |---|---|---|---|
-| P1 | End-to-end pipeline: sensing (simulated), connectivity (MQTT), processing (twin, control), visualization/actuation (dashboard, virtual pump) | In progress | `docker-compose.yml`, `CONTRACT.md` |
-| P2 | Containerized, reproducible deployment with Docker Compose | In progress | `docker-compose.yml` |
-| P3 | Tank Simulator Service publishing telemetry every second | Done | `services/simulator/` (PR #3) |
+| P1 | End-to-end pipeline: sensing (simulated), connectivity (MQTT), processing (twin, control), visualization/actuation (dashboard, virtual pump) | In progress | `CONTRACT.md` (PR #1); simulator → relay → `tank/telemetry` (PR #3); control service tested by B against the simulator |
+| P2 | Containerized, reproducible deployment with Docker Compose | In progress | Mosquitto in `docker-compose.yml` (PR #1); Role A Dockerfiles and `services/simulator/compose.dev.yml` (PR #3, PR #4); hash-locked images (D-017) |
+| P3 | Tank Simulator Service publishing telemetry every second | Done | `services/simulator/` (PR #3); 58 unit tests (PR #4) |
 | P4 | Digital Twin Service comparing its model with incoming readings | Not started | |
 | P5 | Control Service with hysteresis-based feedback control | Not started | |
-| P6 | Fault Injection Service: leak, stuck sensor, pump failure, delay, packet loss | In progress | Leak, stuck sensor, pump failure: `services/fault_injection/`, `services/simulator/simulator/faults.py` (PR #4); delay and loss: Phase 4 |
+| P6 | Fault Injection Service: leak, stuck sensor, pump failure, delay, packet loss | In progress | Leak, stuck sensor, pump failure: `services/fault_injection/`, `services/simulator/simulator/faults.py` (PR #4). Delay and loss: Phase 4, relay v1 in `services/network_impairment/` (D-022) |
 | P7 | InfluxDB storage of telemetry, twin state and alerts | Not started | |
 | P8 | Node-RED dashboard: level, pump state, twin deviation, alerts | Not started | |
 | P9 | Automatic detection of leak, stuck sensor and pump failure | Not started | |
-| P10 | Experiments under normal and degraded network conditions | Not started | |
-| P11 | Metric: state error between tank and twin | Not started | |
-| P12 | Metric: synchronization lag | Not started | |
-| P13 | Metric: threshold violations (overflow, dry-run) | Not started | |
-| P14 | Metric: fault detection time and false alarm rate | Not started | |
-| P15 | Final report: architecture, tech stack, design justification, result graphs, limitations | Not started | |
+| P10 | Experiments under normal and degraded network conditions | In progress | Scenario set v1 S0–S3 with calibration and evaluation seeds (D-016, PR #4). Degraded network: Phase 4, scenarios N1–N3 (D-023) |
+| P11 | Metric: state error between tank and twin | In progress | Ground truth on `tank/groundtruth` (D-004, PR #3); target in D-021; twin side: Role B |
+| P12 | Metric: synchronization lag | In progress | `seq`, `ts` and `sync_lag_ms` defined in `CONTRACT.md` §1 and §3.4; target in D-021. Phase 4: live measurement of relay delay (Step 4.5) |
+| P13 | Metric: threshold violations (overflow, dry-run) | In progress | `overflow` and `dry_run` flags in `tank/groundtruth` (PR #3) |
+| P14 | Metric: fault detection time and false alarm rate | In progress | Authoritative fault times on `faults/events` (D-007, PR #4); targets in D-021; detection: Role B |
+| P15 | Final report: architecture, tech stack, design justification, result graphs, limitations | In progress | `report/sections/related_work_A.md`, `DECISIONS.md` |
 | P16 | Source code and live demo | Not started | |
 
 ### 2.2 Instructor requirements (practical implementation)
 
 | ID | Requirement | Status | Evidence |
 |---|---|---|---|
-| R1 | Working prototype demonstrating the end-to-end IoT pipeline | Not started | |
-| R2 | System architecture, technology stack and justified design decisions | In progress | `README.md`, `DECISIONS.md` |
-| R3 | Evaluation criteria and experimental results | Not started | |
-| R4 | Originality: no copied or cloned code | In progress | All code written by the team |
+| R1 | Working prototype demonstrating the end-to-end IoT pipeline | In progress | See P1 |
+| R2 | System architecture, technology stack and justified design decisions | In progress | `README.md`, `CONTRACT.md`, `DECISIONS.md` (D-001 to D-021), `experiments/scenarios/README.md` |
+| R3 | Evaluation criteria and experimental results | In progress | Metric definitions and targets (D-021); scenario set v1 (D-016); no results yet |
+| R4 | Originality: no copied or cloned code | In progress | All code written by the team; SonarCloud analysis on every pull request (D-020) |
 
 ### 2.3 Rubric
 
 | Criterion | Points | Status | Evidence |
 |---|---|---|---|
-| Problem Definition and Objectives | 10 | Not started | |
-| Literature and Technical Background | 15 | In progress | `report/references.bib` |
-| System Design and Methodology | 20 | In progress | `CONTRACT.md`, `DECISIONS.md` |
-| Implementation or Reproduction | 25 | In progress | |
-| Experimental Evaluation | 15 | Not started | |
-| Originality and Technical Contribution | 10 | Not started | |
-| Final Presentation and Teamwork | 5 | In progress | Git history, this file |
+| Problem Definition and Objectives | 10 | In progress | Measurable objectives proposed in D-021 (open issue 9) |
+| Literature and Technical Background | 15 | In progress | `report/references.bib`: 7 verified entries, all from Role A (5 cited, 2 backup); B and C pending (open issue 10) |
+| System Design and Methodology | 20 | In progress | `CONTRACT.md`, `DECISIONS.md`, tank model in `services/simulator/simulator/model.py`, `experiments/scenarios/README.md` |
+| Implementation or Reproduction | 25 | In progress | PR #1, #2, #3 merged; PR #4 in review; unit tests: simulator 58, relay 6, fault injection 23; 4/4 scenario files valid; Docker images for all Role A services |
+| Experimental Evaluation | 15 | In progress | Scenario set v1 with separate calibration and evaluation seeds (D-016). Phase 4: network scenarios N1–N3 (D-023) and live validation of the relay (Step 4.5) |
+| Originality and Technical Contribution | 10 | In progress | Own tank model, fault injection pipeline and network impairment relay; twin model: Role B |
+| Final Presentation and Teamwork | 5 | In progress | Git history, pull request reviews (PR #1, #3), this file |
 
 ---
 
@@ -90,13 +90,15 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | 6 | Decide whether the SonarCloud quality gate is required for every pull request | All | Closed (D-020) |
 | 7 | Accept D-016, D-017 and D-020 | B | Open |
 | 8 | Agree on a state error target for the twin (Phase 2 DoD; proposal: MAE < 1 cm, max < 3 cm) | B | Open |
+| 9 | Agree on measurable objectives: detection time per fault type, detection rate, false alarm rate, synchronization lag (proposal: D-021); fix them before any evaluation run | A, B | Open |
+| 10 | Literature: at least 3 verified references per member, 8–10 in total (current: A 5 + 2 backup, B 0, C 0) | B, C | Open |
 
 ---
 
 ## 4. Role Sections
 
 ### Role A – Simulation & Fault (Hatice Kılıçer)
-- **Current phase / step:** Phase 3 · Step 3.6 (fault scenarios and fault injection in review, PR #4)
+- **Current phase / step:** Phase 4 · Step 4.0b (objectives and traceability before network impairment v1); PR #4 in review
 - **Done:**
   - Repository skeleton, `.gitattributes`, `.gitignore`, `README.md`
   - `CONTRACT.md` v0.1 draft and `config/tank_params.yaml`
@@ -113,9 +115,10 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - Simulator: faults applied from `faults/control`, authoritative `faults/events`, `active_faults` in ground truth, `RANDOM_SEED`; 58 unit tests
   - Fault injection service: scenario validation and replay, Docker image with compose profile `experiment`; 23 unit tests
   - SonarCloud findings of PR #3 fixed (D-017, `logging.exception`, split assertions)
-- **Next:** Phase 4 network impairment v1 (delay, jitter and loss from `network/config`)
+  - Measurable objectives proposed (D-021, open issue 9); requirement traceability and phase status updated
+- **Next:** Phase 4 network model (D-022), relay v1 with delay, jitter and loss from `network/config`, relay healthcheck, network scenarios N1–N3 (D-023), live validation
 - **Blocked by:** Role C adding `simulator`, `network_impairment` and `fault_injection` to `docker-compose.yml` (snippets in the service READMEs)
-- **References added:** 5 / 3 (`report/references.bib`, `report/sections/related_work_A.md`)
+- **References added:** 5 / 3, plus 2 verified backups (`report/references.bib`, `report/sections/related_work_A.md`)
 
 ### Role B – Twin & Control (Esma)
 - **Current phase / step:** Phase 0 · reviewing `CONTRACT.md`

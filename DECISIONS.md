@@ -24,6 +24,7 @@
 | D-016 | 2026-11-30 | Fault scenario set v1 frozen; separate calibration and evaluation seeds | Proposed | A, B |
 | D-017 | 2026-11-30 | Docker images install hash-locked, pre-built wheels only | Proposed | A, all |
 | D-020 | 2026-11-30 | SonarCloud runs on every pull request but does not block merging | Proposed | All |
+| D-021 | 2026-11-30 | Measurable objectives fixed before evaluation runs | Proposed | A, B |
 
 ---
 
@@ -143,3 +144,22 @@
 - **Context:** SonarQube Cloud analyses every pull request and reports a quality gate. A false positive close to the submission deadline should not lock `main`. *(Note: D-018 and D-019 are reserved by Role C for InfluxDB decisions.)*
 - **Decision (proposed by C, agreed by A):** The analysis runs on every pull request, but it is not a required status check in `protect-main`. Every finding is either fixed in the same pull request or explained in the pull request with a justification (for example, a security hotspot marked *Safe* in SonarQube Cloud with its reason).
 - **Consequences:** Code quality stays visible and reviewed without blocking merges. Requires acceptance by B.
+
+## D-021 – Measurable objectives fixed before evaluation runs
+
+- **Context:** The rubric (*Problem Definition and Objectives*) requires measurable objectives. Only a state error target had been proposed (open issue 8). If targets are set after the results are known, the evaluation loses its value; D-016 already separates calibration and evaluation runs for the same reason.
+- **Decision (proposed by A, to be agreed with B):** The following targets are fixed before any evaluation run. They are checked on the evaluation seeds of each scenario (5 runs per scenario).
+
+| Objective | Target | Scenarios |
+|---|---|---|
+| State error | MAE < 1 cm, max < 3 cm | S0 |
+| Detection rate | All three fault types detected in 15 of 15 evaluation runs | S1–S3 |
+| Leak detection time | Mean ≤ 60 s, max ≤ 90 s (includes the 30 s ramp) | S1 |
+| Stuck sensor detection time | Mean ≤ 20 s, max ≤ 30 s | S2 |
+| Pump failure detection time | Mean ≤ 30 s, max ≤ 60 s, measured from the first pump `ON` command inside the fault window | S3 |
+| False alarms | 0 alerts in S0 (2.5 h, i.e. < 0.4 per hour); precision ≥ 0.9 | S0; S1–S3 |
+| Synchronization lag, normal network | p95 < 100 ms | S0 |
+| Degraded network | Detection rate stays 15 of 15 under N1; N2 is reported without a target | N1–N3 |
+
+- **Rationale:** With the D-010 parameters a full leak adds 2 mm/s to the level decrease; with a sensor noise of 5 mm (`level_noise_std_m`), averaging over a 30 s window reduces the noise of the mean residual to about 0.9 mm, so detection within about 30 s after the ramp is feasible. A stuck sensor reduces the measurement variance to exactly zero. A failed pump turns an expected rise of about 6 mm/s into a fall of about 4 mm/s. In S3 the fault may start while the pump is off, and the pump may then stay off for up to about 200 s; a detection time measured from the fault start would mostly measure the control cycle, so the pump-failure target is measured from the first `ON` command inside the fault window. The conventional value `t_alert − t_fault_start` is reported as well.
+- **Consequences:** The pump-failure measurement refines the detection-time definition and requires the agreement of C, who computes the metrics. Role B tunes detection only on calibration runs (D-016); if a target cannot be met, the shortfall is reported, not the target changed. Requires acceptance by B.
