@@ -21,7 +21,21 @@ A command is published only when the pump has to switch. After a command, the sa
 | Subscribe | `tank/telemetry` | 0 |
 | Publish | `pump/command` | 1 |
 
-Invalid telemetry (invalid JSON, missing fields, non-finite numbers, unknown pump state) is logged and ignored.
+## Robustness
+
+| Situation | Behaviour |
+|---|---|
+| Invalid telemetry (invalid JSON, missing fields, non-finite numbers, unknown pump state) | Logged and ignored |
+| Duplicate or out-of-order telemetry (`ts` not newer than the last accepted message) | Ignored |
+| Stale telemetry (`ts` more than `MAX_TELEMETRY_AGE_S` = 3 s behind the control service's clock) | Ignored, with a warning; the pump is not switched on old data |
+| Telemetry resumes after more than `GAP_WARNING_S` = 5 s | Warning with the length of the gap |
+| Publisher restart (`seq` starts again, `ts` later) | Accepted, because only `ts` is compared |
+
+The 3 s limit is well above the largest delay of the network scenarios (N2: 500 ± 150 ms, D-023). The age check compares the telemetry `ts` (simulator clock) with the control service's clock, so both must run on hosts with synchronized clocks; in Docker Compose they share the host clock. The `TELEMETRY_TIMEOUT` alert for missing telemetry is raised by the twin (CONTRACT 3.5), not by the control service.
+
+## Known limitation: manual pump commands
+
+The dashboard may publish `pump/command` with `reason: "MANUAL"` (CONTRACT 3.3), but the control service does not subscribe to `pump/command` (CONTRACT Section 2). It sees a manual switch only through the reported `pump_state` in telemetry and applies the hysteresis rule again on the next message. A manual `OFF` while the level is at or below `low_threshold_m` is therefore switched back `ON` within about one second, and a manual `ON` above `high_threshold_m` is switched back `OFF`. Between the thresholds a manual command is kept. Supporting a manual override period requires a contract change (control subscribing to `pump/command`); this is tracked in issue #12.
 
 ## Configuration (D-014)
 

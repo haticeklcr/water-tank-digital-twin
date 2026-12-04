@@ -2,7 +2,7 @@
 
 **Owner:** Role C · **Container:** `wt-nodered` · **Dashboard:** `http://localhost:<NODERED_PORT>/dashboard` (default port `1880`)
 
-Live view of the tank and its digital twin, built with FlowFuse Dashboard 2.0 (`@flowfuse/node-red-dashboard`) on Node-RED 5 (D-025).
+Live view of the tank and its digital twin, built with FlowFuse Dashboard 2.0 (`@flowfuse/node-red-dashboard`) on Node-RED 5 (D-026).
 
 ## Contents of the dashboard (Phase 1)
 

@@ -140,22 +140,20 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 - **References added:** 5 / 3, plus 2 verified backups (`report/references.bib`, `report/sections/related_work_A.md`)
 
 ### Role B – Twin & Control (Esma)
-- **Current phase / step:** Phase 1 · Step 1.6 (control and twin services in review)
+- **Current phase / step:** Phase 2 · Step 2.5 (twin state correction and control robustness in review)
 - **Done:**
   - Phase 0: `CONTRACT.md` v0.1 reviewed and approved; D-009 (control input) decided
-  - Reviews: PR #3 and PR #4 approved; D-014, D-016, D-017 and D-020 accepted; state error target for S0 agreed (MAE < 1 cm, max < 3 cm)
-  - Control service (`services/control/`): hysteresis on the measured level, thresholds from `config/tank_params.yaml`, one command per switch with retry after 5 s, D-014 settings
-  - Twin service (`services/twin/`): Euler prediction with nominal inflow, commanded pump state and measured outflow; residual, `seq` gap counting, restart detection, `sync_lag_ms`; publishes `twin/state` (CONTRACT 3.4)
-  - 62 unit tests (control 30, twin 24, common 8), including a replay of `samples/` and a step-by-step check of the model against `samples/groundtruth.jsonl`
-  - Hash-locked Docker images for both services (D-017); both containers tested together on `wt-iot-net` with mock telemetry
-  - Shared runtime helpers in `services/common/` (`wt_common`: D-014 settings, logging, MQTT loop) used by both services; SonarCloud findings of PR #6 fixed
-  - Closed-loop test on the host with the simulator and relay v0: control switched the pump ON at 0.5992 m and the level rose at about 6 mm/s
-- **Next:** Phase 2 state correction for the twin (method recorded in `DECISIONS.md`) and the 30-minute S0 run; review D-021; literature references
-- **Blocked by:** Role C adding `control` and `twin` to `docker-compose.yml` (snippets in `services/control/README.md` and `services/twin/README.md`)
+  - Reviews: PR #3, PR #4 and PR #11 approved; D-014, D-016, D-017, D-020, D-021 and D-023 accepted (D-021 with a clarification on alert types for precision)
+  - Phase 1 (PR #6, merged): control service (hysteresis on the measured level, one command per switch with retry after 5 s), twin service (Euler prediction, residual, `seq` gap counting, restart detection, `sync_lag_ms`, `twin/state`), shared runtime helpers in `services/common/` (`wt_common`), hash-locked Docker images (D-017), 62 unit tests; SonarCloud findings fixed
+  - Phase 2: scalar Kalman correction with pump-switch timing in the twin (D-025); development run with `services/twin/dev/closed_loop_eval.py` (seed 42, 30 min closed loop): MAE 0.8 mm, max 3.3 mm, residual σ 5.2 mm, mean residual during a 2 L/s leak −44.7 mm
+  - Phase 2: control ignores duplicate, out-of-order and stale telemetry (> 3 s) and logs telemetry gaps; manual-override limitation documented
+  - Literature sources selected (6; `related_work_B.md` in progress)
+- **Next:** Phase 3 fault detection: tuned offline on the calibration batch (D-016), which must run with the Phase 2 twin; per-run data export by manifest window (C)
+- **Blocked by:** None
 - **References added:** 0 / 3
 
 ### Role C – Infrastructure, Data & Visualization (Ceyda)
-- **Current phase / step:** Phase 1 · Step 1.4 (Node-RED dashboard); next Phase 1 integration test
+- **Current phase / step:** Phase 1 · Step 1.4 (Node-RED dashboard); next Phase 1 integration test and the per-run CSV export
 - **Done:**
   - Phase 0 pull request #1 reviewed and approved; ownership of infrastructure files taken over (D-001)
   - InfluxDB 2.7 added to `docker-compose.yml` with healthcheck and `.env`-based setup (D-018)
@@ -164,9 +162,9 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - PR #5 merged (InfluxDB, `influx_writer`, D-018, D-019); SonarCloud findings fixed (D-020)
   - `simulator`, `network_impairment` and `fault_injection` (profile `experiment`) added to `docker-compose.yml` (D-015); `twin` and `control` added from the Role B snippets; simulator waits for a healthy relay
   - PR #7 and PR #8 merged (compose integration; `mock_publisher` SonarCloud fixes)
-  - Node-RED dashboard (`nodered/`, D-025): live level chart with twin estimate, level gauge, pump state, residual, synchronization lag, twin health
-  - `RANDOM_SEED` passed to `simulator` and `network_impairment` for the experiment runner (open issue 13); D-024 accepted
-- **Next:** Phase 1 integration test with the team; metric scripts selecting runs by the runner manifest (D-024); `ruff.toml`; state error and threshold violation script for Phase 2
+  - Node-RED dashboard (`nodered/`, D-026): live level chart with twin estimate, level gauge, pump state, residual, synchronization lag, twin health
+  - `RANDOM_SEED` passed to `simulator` and `network_impairment` for the experiment runner (open issue 13); D-024 accepted by C
+- **Next:** per-run CSV export from InfluxDB by the runner manifest (`analysis/export_runs.py`, requested by A and B); pilot run S1 with A; Phase 1 integration test; `ruff.toml`; state error and threshold violation script for Phase 2
 - **Blocked by:** None
 - **References added:** 0 / 3
 

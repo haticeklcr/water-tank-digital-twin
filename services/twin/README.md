@@ -4,21 +4,25 @@
 
 Mirrors the tank with its own model and compares the model with every telemetry message. It uses only `tank/telemetry`, `pump/command` and the nominal parameters in `config/tank_params.yaml`; it never reads `tank/groundtruth` (CONTRACT.md Section 4).
 
-## Model (Phase 1)
+## Model and correction (D-025)
 
-For each telemetry message `k` the twin advances its last estimate by one explicit Euler step of the mass balance:
+For each telemetry message `k` the twin predicts the level from its last estimate with an explicit Euler step of the mass balance, then corrects the prediction with a scalar Kalman filter:
 
 ```
 level_pred(k) = level_est(k-1) + Δt · (Q_in,nominal + Q_pump · pump_on − Q_out,measured(k)) / A
+P⁻            = P(k-1) + q · Δt²                  q = (outflow_noise_std_m3s / A)²
+K             = P⁻ / (P⁻ + r)                     r = level_noise_std_m²
+level_est(k)  = level_pred(k) + K · (level_measured(k) − level_pred(k))
+P(k)          = (1 − K) · P⁻
 residual(k)   = level_measured(k) − level_pred(k)
 ```
 
-- `Δt` is taken from the telemetry timestamps, so a gap after lost messages is predicted over its full length.
-- `pump_on` is the last command on `pump/command`; before the first command the reported `pump_state` is used.
-- The prediction is limited to `0 … height_m`.
-- Phase 1 has no state correction: `level_est(k) = level_measured(k)`. The correction method is chosen in Phase 2.
+- `Δt` is taken from the telemetry timestamps, so a gap after lost messages is predicted over its full length, and the larger `P⁻` makes the twin trust the next measurement more.
+- `pump_on` follows the commands on `pump/command`. Each command is stored with its `ts`, and the prediction is split at that time when the pump switches inside the interval. Before the first command the reported `pump_state` is used.
+- The noise values come from the `sensor` section of `config/tank_params.yaml`; with the v0.1 values the gain converges to about 0.039. The log shows the current gain every 10 messages.
+- The prediction and the estimate are limited to `0 … height_m`.
 
-`sync_lag_ms` is the publish time of `twin/state` minus the `ts` of the telemetry message. `missed_messages` counts the `seq` values missing since the previous `twin/state`. A lower `seq` with a later `ts` is treated as a publisher restart and re-initialises the twin; an older or duplicate message is ignored. `health` is always `"OK"` in Phase 1; fault detection and alerts follow in Phase 3.
+`sync_lag_ms` is the publish time of `twin/state` minus the `ts` of the telemetry message. `missed_messages` counts the `seq` values missing since the previous `twin/state`. A lower `seq` with a later `ts` is treated as a publisher restart and re-initialises the twin; an older or duplicate message is ignored. `health` is always `"OK"` until fault detection and alerts are added in Phase 3.
 
 ## MQTT interface (see `CONTRACT.md`)
 
@@ -59,7 +63,15 @@ Set-Location services\twin
 ..\..\.venv\Scripts\python.exe -m pytest
 ```
 
-The tests cover the mass balance, a step-by-step comparison with `samples/groundtruth.jsonl`, the `twin/state` fields of `samples/twin_state.jsonl`, sequence gaps, duplicates, publisher restarts and invalid input.
+The tests cover the mass balance, a step-by-step comparison with `samples/groundtruth.jsonl`, the Kalman gain (steady state and after gaps), the estimate error against the sample ground truth, pump-switch timing, the `twin/state` fields of `samples/twin_state.jsonl`, sequence gaps, duplicates, publisher restarts and invalid input.
+
+## Development evaluation
+
+`dev/closed_loop_eval.py` runs Role A's tank and sensor models, the control service and the twin together without MQTT and prints the state error against the true level (D-016: use seeds outside scenario set v1). Options: `--seed`, `--duration`, `--loss`, `--leak START STOP`, `--fixed-gain K`, `--ignore-switch-time`.
+
+```powershell
+.venv\Scripts\python.exe services\twin\dev\closed_loop_eval.py
+```
 
 ## Docker
 
