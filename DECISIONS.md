@@ -29,7 +29,7 @@
 | D-021 | 2026-11-30 | Measurable objectives fixed before evaluation runs | Accepted | A, B |
 | D-022 | 2026-11-30 | Network impairment model of the relay | Accepted | A, C |
 | D-023 | 2026-11-30 | Network scenario set v2: every fault scenario at two network levels, paired seeds | Accepted | A, all |
-| D-024 | 2026-12-04 | Experiment runner: fresh services per run, seed check, run manifest | Proposed | A, C |
+| D-024 | 2026-12-04 | Experiment runner: fresh services per run, seed check, run manifest | Accepted | A, C |
 | D-025 | 2026-12-04 | Twin state correction: scalar Kalman filter with pump-switch timing | Proposed | B |
 | D-026 | 2026-12-04 | Dashboard: FlowFuse Dashboard 2.0 on Node-RED 5, flow kept in the repository | Proposed | C |
 
@@ -274,7 +274,8 @@
 - **Rationale:** Recreating the stateful services makes the runs independent of each other, so the 5 evaluation runs per scenario can be treated as repetitions. The seed check turns a silent configuration error (all runs with the default seed `42`) into a failed run. A manifest with time windows separates the runs without changing the InfluxDB data model (D-019).
 - **Alternatives considered:** (a) a `run_id` tag written by `influx_writer` (changes D-019 and the contract, and the writer would have to learn the current run); (b) one long run with all scenarios after each other (twin and control state would carry over, and one failure would invalidate the whole batch); (c) running the runner in a container with the Docker socket mounted (more setup on Windows, no gain for a single host).
 - **Limitations:** The simulator starts a few seconds before `fault_injection`, and this offset varies from run to run, so a seed fixes the random sequences but not their exact alignment with scenario time. The pairing of D-023 therefore holds statistically, not sample by sample.
-- **Consequences:** Requires `RANDOM_SEED: ${RANDOM_SEED:-}` in the `environment` of `simulator` and `network_impairment` in `docker-compose.yml` (C, open issue 13); without a value the services fall back to `simulation.random_seed` as before. The metric scripts (C) select data by the manifest windows. Requires acceptance by C.
+- **Consequences:** Requires `RANDOM_SEED: ${RANDOM_SEED:-}` in the `environment` of `simulator` and `network_impairment` in `docker-compose.yml` (C, open issue 13); without a value the services fall back to `simulation.random_seed` as before. The metric scripts (C) select data by the manifest windows. Accepted by C on 2026-12-04 (PR #15, which also added the `RANDOM_SEED` lines).
+- **Pilot run (2026-12-04, `main` at PR #15):** S1 with calibration seed 111 as batch `pilot` (not used for tuning). Preflight passed (build, validation of all scenarios, infrastructure); the run ended with status `ok` after 903.5 s; the simulator logged `Random seed: 111`; `fault_injection` published the network settings and the leak start and stop at 300 s and 600 s; after the batch the retained `network/config` was cleared and the relay restarted with the settings from `config/tank_params.yaml`. The simulator started 3.1 s before scenario time `t = 0`, the offset described under *Limitations*.
 
 ## D-025 – Twin state correction: scalar Kalman filter with pump-switch timing
 

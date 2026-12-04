@@ -1,6 +1,6 @@
 # System Design and Methodology – Role A (Simulation, Fault Injection, Network Impairment)
 
-> **Author:** Role A (Hatice Kılıçer) · **Status:** Draft for team review; Section 7 follows after the pilot run · **Basis:** `DECISIONS.md`, `CONTRACT.md`, `config/tank_params.yaml` and the service code on `main`.
+> **Author:** Role A (Hatice Kılıçer) · **Status:** Draft for team review · **Basis:** `DECISIONS.md`, `CONTRACT.md`, `config/tank_params.yaml` and the service code on `main`.
 > This file is a working source for the *System Design and Methodology* section of the final report. Roles B and C describe the twin, control, storage and dashboard in their own files; the sections are merged in Phase 6. References `[A1]`–`[A5]` are listed in `related_work_A.md` and `report/references.bib`.
 
 ---
@@ -107,10 +107,23 @@ Every scenario has 3 calibration seeds and 5 evaluation seeds. Detection thresho
 
 ## 7. Experiment Procedure
 
-*Follows after the pilot run (D-024).*
+The runs are executed one after another by a runner on the host (`experiments/runner/`, D-024), so that a batch of several hours needs no supervision. Before a batch it rebuilds the images, validates all scenario files and the seed rules, and starts the broker and the database. Each run then follows the same steps:
+
+1. The retained `network/config` is cleared, so the relay starts with the normal-network values from `config/tank_params.yaml` instead of the previous run's settings.
+2. The relay, the twin and the control service are recreated with `RANDOM_SEED` set to the run seed, followed by the simulator. Every run therefore starts at the initial level of 1.0 m with fresh twin and control state, and the runs can be treated as independent repetitions.
+3. The runner reads the environment of the simulator and relay containers and does not start the run if the seed is missing, so a configuration error cannot silently produce runs with the default seed.
+4. The fault injection service replays the scenario. A run counts as valid only if it exits normally and lasts at least the scenario duration.
+5. One row is appended to a manifest with the run identifier, the scenario, the seed, the network settings, the wall-clock window and the status.
+
+The data stored in InfluxDB carry no run identifier; the manifest windows assign them to runs. Within a window, scenario time `t = 0` is the `network/config` message of the fault injection service, and fault times come from `faults/events` (Section 1). A batch can be resumed with the same command, which skips the runs that are already valid, and it stops after three failed runs in a row. On Windows the runner also keeps the host from going to sleep.
+
+A pilot run of S1 with seed 111 on the complete stack confirmed the procedure: the run was valid after 903.5 s, the simulator reported the run seed, the leak started and stopped at 300 s and 600 s of scenario time, and the relay returned to the normal network after the batch.
+
+Detection thresholds are tuned on the 12 calibration runs of the normal network (S0–S3, 3 seeds each, about 4 h) and frozen before the 60 evaluation runs (S0–S3 at the normal network, N1 and N2, 5 seeds each, about 20 h), as required by D-016.
 
 ## 8. Limitations (Role A)
 
 - **Model fidelity.** The tank is a single, linear mass balance with demand-driven outflow and a 1 s time step. Faults and pump switches take effect at step boundaries, and gravity-driven outflow, pipe dynamics and multiple tanks are not modelled [A4].
 - **Synthetic faults.** Each fault is a single-factor model with fixed magnitude. Real sensor failures often combine noise, bias and gain changes, so detection results on synthetic faults may be optimistic [A3].
+- **Alignment of random sequences.** The simulator starts a few seconds before scenario time `t = 0` (3.1 s in the pilot run), and the offset varies from run to run. A seed therefore fixes the demand and noise sequences but not their exact position relative to the fault window, so paired runs (D-023) are comparable statistically rather than sample by sample (D-024).
 - **Network model.** Loss is independent per message (no bursts, as a Gilbert-Elliott model would produce), jitter is uniform and bounded, and only the telemetry stream is impaired. The pass-through baseline showed isolated delay spikes of up to 48.8 ms whose source (relay, broker or Docker Desktop scheduling) was not isolated (D-022).
