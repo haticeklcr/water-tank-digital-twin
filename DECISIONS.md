@@ -365,6 +365,30 @@
   - **Prediction only during a stuck sensor:** while a STUCK_SENSOR alert is active, the twin skips the Kalman correction and keeps the model prediction, which uses the outflow reading that a stuck level sensor does not affect. Without this, the estimate followed the frozen reading. In S2 (seeds 1–20) the mean error of `level_est_m` during the fault window fell from 219.2 mm to 1.6 mm (largest error 509.2 mm → 7.1 mm); under N2 from 223.7 mm to 2.6 mm (513.7 mm → 11.7 mm). The control service still uses the measured level (D-009).
   - **Fixed before the calibration runs (D-016):** the residual, the estimate and the detection logic of this entry are frozen with the pull request that introduces it. Between the calibration and the evaluation runs only the values in the `twin` section of `config/tank_params.yaml` may change, so the calibration data represent the twin that is evaluated.
 - **Provisional values** (`twin` section of `config/tank_params.yaml`): `residual_window_s` 30, `leak_residual_threshold_m` 0.015, `stuck_window_s` 4, `stuck_variance_threshold_m2` 1e-10, `pump_check_window_s` 15, `pump_slope_tolerance_ratio` 0.25, `clear_after_s` 10, `telemetry_timeout_s` 10. They come from development seeds 1–20 only. They are tuned on the calibration runs and frozen before any evaluation run (D-016); the frozen values and their evidence are added to this entry.
+- **Frozen values (B, 2026-12-04, Step 3.5):** the provisional values above are frozen **unchanged** for the evaluation runs. Basis: the calibration batch `calibration_normal` (12 runs, normal network, seeds 101–103, 111–113, 121–123, 131–133, all `status = ok`), replayed offline with `services/twin/dev/calibrate.py calibration_normal`; the replay reproduced the live alerts of every run (12 of 12 runs: same number of RAISED alerts as in `alerts.csv`).
+
+| Scenario | Runs | Missed | Unexpected fault alerts | Detection time (mean / max) | D-021 target |
+|---|---|---|---|---|---|
+| S0 | 3 | – | 0 (no alert of any type) | – | 0 alerts |
+| S1 leak | 3 | 0 | 0 | 38.0 / 39.0 s | ≤ 60 / 90 s |
+| S2 stuck sensor | 3 | 0 | 0 | 3.0 / 3.0 s | ≤ 20 / 30 s |
+| S3 pump failure | 3 | 0 | 0 | 16.0 / 16.0 s from the first ON | ≤ 30 / 60 s |
+
+  S3 also raised one DRY_RUN per run, each confirmed by the ground truth (the tank ran dry with the failed pump). The state error in S0 (Role C's `analysis/metrics.py`) was 0.78 mm mean, 3.1 mm largest (target < 10 mm / < 30 mm).
+
+  **Margins** (one setting swept at a time with `--sweep`, the others at their values; "works" = 0 missed and 0 unexpected alerts in all 12 runs and the D-021 times met):
+
+| Setting | Value | Range that works | Fails at | Why this value |
+|---|---|---|---|---|
+| `leak_residual_threshold_m` | 0.015 | 0.004 – 0.040 | 0.045 (mean 84 s > 60 s) | The most negative fault-free 30 s mean residual in all runs was −3.2 mm, so 15 mm is about 4.7 times the worst noise, while detection stays at 38 s, 22 s inside the target |
+| `residual_window_s` | 30 | 10 – 60 | – | Middle of the range; 60 s brings the leak time to 50 s, close to the target |
+| `pump_check_window_s` | 15 | 10 – 30 | 5 (unexpected alerts in S1 and S3) | Clear of the failing value, detection 16 s of 30 s |
+| `pump_slope_tolerance_ratio` | 0.25 | 0.25 – 0.5 | 0.0 (S3), 0.6 (S1) | Limit 1.5 mm/s: 5.5 mm/s above a failed pump (−4 mm/s), 2.5 mm/s below a pump with a leak (+4 mm/s) |
+| `stuck_window_s` | 4 | 3 – 10 | 2 (an unexpected alert in S2) | One step clear of the smallest working value |
+| `clear_after_s` | 10 | 3 – 20 | – | No effect on detection; kept |
+| `stuck_variance_threshold_m2`, `telemetry_timeout_s` | 1e-10, 10 | not swept | – | A stuck reading repeats exactly (readings have 0.1 mm resolution); no timeout occurred, and 9 lost messages in a row would be needed at 10 % loss |
+
+  The calibration runs use the normal network only; behaviour under N1 and N2 rests on the development runs above. From this entry on, the residual, estimate, detection logic and these values are fixed until the evaluation batch is complete.
 - **Development evidence** (not a reported result; seeds 1–20, which do not overlap with the calibration seeds 101–133 or the evaluation seeds 201–235 of scenario sets v1 and v2; the tool refuses seeds 100–299): `services/twin/dev/closed_loop_eval.py --scenario <id> --seeds 1-20` runs Role A's tank, sensor and fault models, the control service, the twin and the detector in one process with the fault windows and network settings of the scenario files, but with development seeds 1–20 (outside scenario sets v1 and v2). Loss and delay are applied to the telemetry of both the twin and the control service, as in the relay. Detection time is measured from the fault start, for the pump failure from the first ON command in the fault window (D-021).
 
 | Network | S0 alerts | LEAK (mean / max) | STUCK_SENSOR (mean / max) | PUMP_FAILURE (mean / max) | Missed | Other alerts |

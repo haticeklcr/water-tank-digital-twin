@@ -89,6 +89,14 @@ The tests cover the mass balance, a step-by-step comparison with `samples/ground
 .venv\Scripts\python.exe services\twin\dev\closed_loop_eval.py --scenario N2-S3 --seeds 1-20
 ```
 
+### Offline calibration (Step 3.5, D-016)
+
+`dev/calibrate.py <batch>` replays the per-run CSV files of `analysis/export_runs.py` (`experiments/results/<batch>/export/`) through the twin in arrival order and prints detection times, missed faults and unexpected alerts per scenario. `--set NAME=VALUE` overrides a threshold, `--sweep NAME=V1,V2,...` replays once per value, `--verbose` prints one line per run. Batches with `seed_set = evaluation` are refused.
+
+```powershell
+.venv\Scripts\python.exe services\twin\dev\calibrate.py calibration_normal --verbose
+```
+
 ## Docker
 
 The image installs hash-locked wheels only (D-017). After a change in `requirements.txt`, regenerate `requirements.lock` as described in `services/simulator/README.md`.

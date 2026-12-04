@@ -52,8 +52,9 @@ network:
   loss_pct: 0.0
 
 twin:
-  # Fault detection (D-027). Provisional values from development seeds; tuned on
-  # the calibration runs only and frozen before the evaluation runs (D-016).
+  # Fault detection (D-027). Frozen on 2026-12-04 after the calibration batch
+  # calibration_normal (seeds 101-133); unchanged from the provisional values.
+  # Do not change before the evaluation runs (D-016).
   residual_window_s: 30
   leak_residual_threshold_m: 0.015
   stuck_window_s: 4
