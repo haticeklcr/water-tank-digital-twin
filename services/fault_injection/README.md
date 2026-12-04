@@ -46,33 +46,13 @@ $env:MQTT_PORT = "11883"
 
 The image's entry point is `python -m fault_injection`; without arguments it validates `/app/experiments/scenarios`. The service has the compose profile `experiment`, so `docker compose up` does not start it; it is run as a one-shot job:
 
-```bash
-# Role A overlay (until Role C integrates the services)
-docker compose -f docker-compose.yml -f services/simulator/compose.dev.yml --profile experiment run --rm fault_injection
-docker compose -f docker-compose.yml -f services/simulator/compose.dev.yml --profile experiment run --rm fault_injection --scenario /app/experiments/scenarios/s1_leak.yaml
+```powershell
+docker compose --profile experiment build fault_injection
+docker compose --profile experiment run --rm fault_injection
+docker compose --profile experiment run --rm fault_injection --scenario s1_leak.yaml
 ```
 
-### Compose integration (for Role C)
-
-```yaml
-  fault_injection:
-    build: ./services/fault_injection
-    profiles:
-      - experiment
-    restart: "no"
-    environment:
-      MQTT_HOST: mosquitto
-      MQTT_PORT: "1883"
-      MQTT_CLIENT_ID: fault_injection
-      LOG_LEVEL: INFO
-    volumes:
-      - ./experiments:/app/experiments:ro
-    depends_on:
-      mosquitto:
-        condition: service_healthy
-    networks:
-      - iot-net
-```
+`docker compose up --build` does not build services that belong to a profile, so rebuild the image with the first command after changing the code.
 
 ## Tests
 

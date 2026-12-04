@@ -86,7 +86,7 @@ docker run --rm --network wt-iot-net `
   -v "${PWD}:/repo" `
   -w /repo/services/network_impairment `
   -e MQTT_HOST=mosquitto -e MQTT_PORT=1883 `
-  wt-network-impairment:dev `
+  water-tank-digital-twin-network_impairment `
   python -m validation.measure
 ```
 
@@ -101,4 +101,4 @@ Set-Location services\network_impairment
 
 The tests use a simulated clock, so delay, jitter and loss are checked without waiting in real time.
 
-Docker and compose integration: see `services/simulator/README.md`.
+Docker Compose: the relay is part of the main `docker-compose.yml`; its health check decides when the simulator starts.
