@@ -1,0 +1,543 @@
+[
+    {
+        "id": "0abc12c4137705fb",
+        "type": "tab",
+        "label": "Water Tank Dashboard",
+        "disabled": false,
+        "info": "Live view of the N22 water tank digital twin (Role C). Subscribes to tank/telemetry and twin/state; publishes nothing.",
+        "env": []
+    },
+    {
+        "id": "f873f3812cbca72f",
+        "type": "mqtt-broker",
+        "name": "Mosquitto",
+        "broker": "${MQTT_HOST}",
+        "port": "${MQTT_PORT}",
+        "clientid": "nodered_dashboard",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": "4",
+        "keepalive": "30",
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "fe8b990e6c6412ee",
+        "type": "ui-base",
+        "name": "N22 Dashboard",
+        "path": "/dashboard",
+        "appIcon": "",
+        "includeClientData": true,
+        "acceptsClientConfig": [
+            "ui-notification",
+            "ui-control"
+        ],
+        "showPathInSidebar": false,
+        "headerContent": "page",
+        "navigationStyle": "default",
+        "titleBarStyle": "default",
+        "showReconnectNotification": true,
+        "notificationDisplayTime": 1,
+        "showDisconnectNotification": true,
+        "allowInstall": false
+    },
+    {
+        "id": "31d3b2c40962a694",
+        "type": "ui-theme",
+        "name": "Default",
+        "colors": {
+            "surface": "#fcfcfd",
+            "primary": "#0d74ce",
+            "bgPage": "#f9f9fb",
+            "groupBg": "#ffffff",
+            "groupOutline": "#d9d9e0"
+        },
+        "sizes": {
+            "density": "default",
+            "pagePadding": "12px",
+            "groupGap": "12px",
+            "groupBorderRadius": "4px",
+            "widgetGap": "12px"
+        }
+    },
+    {
+        "id": "1b404df497d2df31",
+        "type": "ui-page",
+        "name": "Water Tank",
+        "ui": "fe8b990e6c6412ee",
+        "path": "/tank",
+        "icon": "water",
+        "layout": "grid",
+        "theme": "31d3b2c40962a694",
+        "breakpoints": [
+            {
+                "name": "Default",
+                "px": 0,
+                "cols": 3
+            },
+            {
+                "name": "Tablet",
+                "px": 576,
+                "cols": 6
+            },
+            {
+                "name": "Small Desktop",
+                "px": 768,
+                "cols": 9
+            },
+            {
+                "name": "Desktop",
+                "px": 1024,
+                "cols": 12
+            }
+        ],
+        "tabs": [],
+        "untabbedGroups": "tabs",
+        "order": 1,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "57a37a0eb9cec24a",
+        "type": "ui-group",
+        "name": "Water level",
+        "page": "1b404df497d2df31",
+        "width": 9,
+        "height": 1,
+        "order": 1,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default",
+        "keepLoaded": false,
+        "tab": ""
+    },
+    {
+        "id": "1f78b66197112369",
+        "type": "ui-group",
+        "name": "Status",
+        "page": "1b404df497d2df31",
+        "width": 3,
+        "height": 1,
+        "order": 2,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default",
+        "keepLoaded": false,
+        "tab": ""
+    },
+    {
+        "id": "1cfc89a7674e9bc6",
+        "type": "mqtt in",
+        "z": "0abc12c4137705fb",
+        "name": "tank/telemetry",
+        "topic": "tank/telemetry",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "f873f3812cbca72f",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 130,
+        "y": 80,
+        "wires": [
+            [
+                "171ff3c9e29142be",
+                "180edbac0db93bfd",
+                "126f88edcb99855e"
+            ]
+        ]
+    },
+    {
+        "id": "171ff3c9e29142be",
+        "type": "change",
+        "z": "0abc12c4137705fb",
+        "name": "Measured level",
+        "rules": [
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "Measured level",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "payload.level_m",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 380,
+        "y": 60,
+        "wires": [
+            [
+                "f09acc722513eb90"
+            ]
+        ]
+    },
+    {
+        "id": "9052725f554c6451",
+        "type": "mqtt in",
+        "z": "0abc12c4137705fb",
+        "name": "twin/state",
+        "topic": "twin/state",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "f873f3812cbca72f",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 120,
+        "y": 240,
+        "wires": [
+            [
+                "cae6d6a8441cf75f",
+                "c7aef7985f598013",
+                "1e4fde3756b1ee75",
+                "3b562eec6947a0a4"
+            ]
+        ]
+    },
+    {
+        "id": "cae6d6a8441cf75f",
+        "type": "change",
+        "z": "0abc12c4137705fb",
+        "name": "Twin estimate",
+        "rules": [
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "Twin estimate",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "payload.level_est_m",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 380,
+        "y": 200,
+        "wires": [
+            [
+                "f09acc722513eb90"
+            ]
+        ]
+    },
+    {
+        "id": "f09acc722513eb90",
+        "type": "ui-chart",
+        "z": "0abc12c4137705fb",
+        "group": "57a37a0eb9cec24a",
+        "name": "",
+        "label": "Water level (m)",
+        "order": 1,
+        "chartType": "line",
+        "category": "topic",
+        "categoryType": "msg",
+        "xAxisLabel": "",
+        "xAxisProperty": "",
+        "xAxisPropertyType": "timestamp",
+        "xAxisType": "time",
+        "xAxisFormat": "",
+        "xAxisFormatType": "auto",
+        "xmin": "",
+        "xmax": "",
+        "yAxisLabel": "level (m)",
+        "yAxisProperty": "payload",
+        "yAxisPropertyType": "msg",
+        "ymin": "0",
+        "ymax": "2.0",
+        "bins": 10,
+        "action": "append",
+        "stackSeries": false,
+        "pointShape": "false",
+        "pointRadius": 0,
+        "showLegend": true,
+        "removeOlder": "10",
+        "removeOlderUnit": "60",
+        "removeOlderPoints": "",
+        "colors": [
+            "#0095ff",
+            "#ff7f0e",
+            "#2ca02c",
+            "#d62728",
+            "#a347e1",
+            "#8c564b",
+            "#e377c2",
+            "#7f7f7f",
+            "#bcbd22"
+        ],
+        "textColor": [
+            "#666666"
+        ],
+        "textColorDefault": true,
+        "gridColor": [
+            "#e5e5e5"
+        ],
+        "gridColorDefault": true,
+        "width": 9,
+        "height": 8,
+        "className": "",
+        "interpolation": "linear",
+        "x": 640,
+        "y": 120,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "180edbac0db93bfd",
+        "type": "ui-gauge",
+        "z": "0abc12c4137705fb",
+        "name": "",
+        "group": "1f78b66197112369",
+        "order": 1,
+        "value": "payload.level_m",
+        "valueType": "msg",
+        "width": 3,
+        "height": 3,
+        "gtype": "gauge-half",
+        "gstyle": "needle",
+        "title": "Measured level",
+        "alwaysShowTitle": false,
+        "floatingTitlePosition": "top-left",
+        "units": "m",
+        "icon": "",
+        "prefix": "",
+        "suffix": "",
+        "segments": [
+            {
+                "from": "0",
+                "color": "#ea5353",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "0.2",
+                "color": "#ffc800",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "0.6",
+                "color": "#5cd65c",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "1.4",
+                "color": "#ffc800",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "1.8",
+                "color": "#ea5353",
+                "text": "",
+                "textType": "label"
+            }
+        ],
+        "min": 0,
+        "max": 2.0,
+        "sizeThickness": 16,
+        "sizeGap": 4,
+        "sizeKeyThickness": 8,
+        "styleRounded": true,
+        "styleGlow": false,
+        "className": "",
+        "x": 380,
+        "y": 120,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "126f88edcb99855e",
+        "type": "ui-text",
+        "z": "0abc12c4137705fb",
+        "group": "1f78b66197112369",
+        "order": 2,
+        "width": 0,
+        "height": 0,
+        "name": "",
+        "label": "Pump",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "Helvetica",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "value": "payload.pump_state",
+        "valueType": "msg",
+        "x": 370,
+        "y": 160,
+        "wires": []
+    },
+    {
+        "id": "c7aef7985f598013",
+        "type": "change",
+        "z": "0abc12c4137705fb",
+        "name": "Residual in mm",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$string($round(payload.residual_m * 1000, 1)) & ' mm'",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 390,
+        "y": 260,
+        "wires": [
+            [
+                "8e1566d191c145e5"
+            ]
+        ]
+    },
+    {
+        "id": "8e1566d191c145e5",
+        "type": "ui-text",
+        "z": "0abc12c4137705fb",
+        "group": "1f78b66197112369",
+        "order": 3,
+        "width": 0,
+        "height": 0,
+        "name": "",
+        "label": "Twin residual",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "Helvetica",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "value": "payload",
+        "valueType": "msg",
+        "x": 640,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "1e4fde3756b1ee75",
+        "type": "change",
+        "z": "0abc12c4137705fb",
+        "name": "Sync lag in ms",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$string(payload.sync_lag_ms) & ' ms'",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 390,
+        "y": 300,
+        "wires": [
+            [
+                "940213469f86b58f"
+            ]
+        ]
+    },
+    {
+        "id": "940213469f86b58f",
+        "type": "ui-text",
+        "z": "0abc12c4137705fb",
+        "group": "1f78b66197112369",
+        "order": 4,
+        "width": 0,
+        "height": 0,
+        "name": "",
+        "label": "Synchronization lag",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "Helvetica",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "value": "payload",
+        "valueType": "msg",
+        "x": 640,
+        "y": 300,
+        "wires": []
+    },
+    {
+        "id": "3b562eec6947a0a4",
+        "type": "ui-text",
+        "z": "0abc12c4137705fb",
+        "group": "1f78b66197112369",
+        "order": 5,
+        "width": 0,
+        "height": 0,
+        "name": "",
+        "label": "Twin health",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "Helvetica",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "value": "payload.health",
+        "valueType": "msg",
+        "x": 390,
+        "y": 340,
+        "wires": []
+    }
+]

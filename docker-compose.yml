@@ -147,6 +147,24 @@ services:
     networks:
       - iot-net
 
+  nodered:
+    build: ./nodered
+    container_name: wt-nodered
+    restart: unless-stopped
+    ports:
+      - "${NODERED_PORT:-1880}:1880"
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+    volumes:
+      - ./nodered:/flows
+      - nodered-data:/data
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - iot-net
+
   fault_injection:
     build: ./services/fault_injection
     profiles:
@@ -169,6 +187,7 @@ volumes:
   mosquitto-data:
   influxdb-data:
   influxdb-config:
+  nodered-data:
 
 networks:
   iot-net:

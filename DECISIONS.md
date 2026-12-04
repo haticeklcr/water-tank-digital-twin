@@ -26,9 +26,10 @@
 | D-018 | 2026-11-30 | InfluxDB 2.7 as the time-series database | Proposed | C |
 | D-019 | 2026-11-30 | Data model written by `influx_writer` | Proposed | C |
 | D-020 | 2026-11-30 | SonarCloud runs on every pull request but does not block merging | Accepted | All |
-| D-021 | 2026-11-30 | Measurable objectives fixed before evaluation runs | Accepted | A, B |
-| D-022 | 2026-11-30 | Network impairment model of the relay | Accepted | A, C |
-| D-023 | 2026-11-30 | Network scenario set v2: every fault scenario at two network levels, paired seeds | Accepted | A, all |
+| D-021 | 2026-11-30 | Measurable objectives fixed before evaluation runs | Proposed | A, B |
+| D-022 | 2026-11-30 | Network impairment model of the relay | Proposed | A, C |
+| D-023 | 2026-11-30 | Network scenario set v2: every fault scenario at two network levels, paired seeds | Proposed | A, all |
+| D-024 | 2026-12-04 | Dashboard: FlowFuse Dashboard 2.0 on Node-RED 5, flow kept in the repository | Proposed | C |
 
 ---
 
@@ -128,7 +129,7 @@
 
 - **Context:** `docker-compose.yml` is owned by Role C (D-001), who is extending it in parallel.
 - **Decision:** `services/simulator/compose.dev.yml` adds `simulator` and `network_impairment` on top of the main file (`docker compose -f docker-compose.yml -f services/simulator/compose.dev.yml up -d --build`). A ready-to-use snippet for the main file is in `services/simulator/README.md`. The overlay is deleted once Role C adds both services.
-- **Consequences:** Role A can test in containers without editing Role C's file and without merge conflicts. The overlay was removed on 2026-12-04 after Role C added the services to `docker-compose.yml` (PR #7).
+- **Consequences:** Role A can test in containers without editing Role C's file and without merge conflicts.
 
 ## D-016 – Fault scenario set v1 frozen; separate calibration and evaluation seeds
 
@@ -137,7 +138,7 @@
 - **Clarification (requested by B in the PR #4 review):** Seeds outside scenario set v1 (for example the default `42`) and the `samples/` and mock data may be used freely for development and debugging. Only the thresholds and windows that are finally reported are tuned on the calibration seeds alone, and they are frozen before any evaluation run.
 - **Rationale for magnitudes:** see `experiments/scenarios/README.md` (leak +50 % net decrease, stuck sensor 150 s, pump failure 400 s overlapping at least 200 s of pump-on time).
 - **Consequences:** Results are less likely to be over-fitted to the evaluated runs, and different seeds place the faults in different phases of the control cycle. Accepted by B on 2026-11-30 (PR #4 review).
-- **Amendment (D-023, accepted on 2026-12-04):** the rule "unique across scenarios" is narrowed so that a network variant may reuse the seeds of the fault scenario it is based on.
+- **Amendment (proposed in D-023):** the rule "unique across scenarios" is narrowed so that a network variant may reuse the seeds of the fault scenario it is based on.
 
 ## D-017 – Docker images install hash-locked, pre-built wheels only
 
@@ -195,7 +196,7 @@
 | Degraded network | Detection rate stays 15 of 15 under N1; N2 is reported without a target | N1–N3 |
 
 - **Rationale:** With the D-010 parameters a full leak adds 2 mm/s to the level decrease; with a sensor noise of 5 mm (`level_noise_std_m`), averaging over a 30 s window reduces the noise of the mean residual to about 0.9 mm, so detection within about 30 s after the ramp is feasible. A stuck sensor reduces the measurement variance to exactly zero. A failed pump turns an expected rise of about 6 mm/s into a fall of about 4 mm/s. In S3 the fault may start while the pump is off, and the pump may then stay off for up to about 200 s; a detection time measured from the fault start would mostly measure the control cycle, so the pump-failure target is measured from the first `ON` command inside the fault window. The conventional value `t_alert − t_fault_start` is reported as well.
-- **Consequences:** The pump-failure measurement refines the detection-time definition and requires the agreement of C, who computes the metrics. Role B tunes detection only on calibration runs (D-016); if a target cannot be met, the shortfall is reported, not the target changed. Accepted by B on 2026-12-04. C confirmed on 2026-12-04 that every objective can be computed from the stored data, including the pump-failure time from the first `ON` command in the fault window (`faults/events`, `pump/command`, `alerts`).
+- **Consequences:** The pump-failure measurement refines the detection-time definition and requires the agreement of C, who computes the metrics. Role B tunes detection only on calibration runs (D-016); if a target cannot be met, the shortfall is reported, not the target changed. Requires acceptance by B.
 
 ## D-022 – Network impairment model of the relay
 
@@ -220,7 +221,7 @@
   - Loss: the measured share of missing `seq` values lies within ±3 standard deviations of the binomial expectation, i.e. ±3·√(p(1−p)/n) (about ±2.7 percentage points for 5 % and ±3.7 for 10 % with n = 600).
   - Delay: mean delay minus the pass-through baseline lies within ±10 ms of `delay_ms`; every sample lies between `delay_ms − jitter_ms − 5` ms and `delay_ms + jitter_ms + 20` ms above the baseline.
   - Runtime change: a new `network/config` published during a run takes effect for the next telemetry message.
-- **Consequences:** The relay gains a dependency on PyYAML (same pinned version as the simulator) and reads `CONFIG_PATH` and `RANDOM_SEED` like the simulator (D-014). Because Mosquitto keeps retained messages on disk (`persistence true`), the last `network/config` survives restarts; scenario runs republish it at `t = 0`, and the relay README documents how to clear it. Accepted by C on 2026-12-04.
+- **Consequences:** The relay gains a dependency on PyYAML (same pinned version as the simulator) and reads `CONFIG_PATH` and `RANDOM_SEED` like the simulator (D-014). Because Mosquitto keeps retained messages on disk (`persistence true`), the last `network/config` survives restarts; scenario runs republish it at `t = 0`, and the relay README documents how to clear it. Requires acceptance by C.
 - **Live validation (Step 4.5, 2026-11-30):** Each phase ran for 600 s at 1 Hz on Docker Desktop for Windows with the tool in `services/network_impairment/validation/`, which sets the levels through `fault_injection` (S0 scenarios of each level) and only observes MQTT. One criterion was added for the pass-through baseline, which the list above did not cover: p95 delay ≤ 20 ms (the 95th percentile rather than the maximum, so that single scheduling spikes of the host do not decide the result).
   - Run 1, observer on the Windows host (`localhost:11883`): 15 of 16 checks passed. N1 *delay range* failed: one of 564 samples was 140.0 ms above baseline (bound 145 ms). Root cause: relative to the 1 s publish grid, the observer received that raw message 18.7 ms later than its neighbours (host-side arrival spread −22.6 to +22.2 ms), so the delay was measured too short; the relay cannot release a message before its scheduled time. The thresholds were kept and the observer was moved into the Docker network.
   - Run 2, observer in the `wt-iot-net` network (`relay_validation_20261130T170505Z`): all 16 checks passed; raw arrival spread p99 0.7 ms (N1) and 0.8 ms (N2).
@@ -233,14 +234,6 @@
 | Switch 0 → N2 during the run | – | – | first message after the switch 530.2 ms | all 56 later messages ≥ 353.2 ms |
 
 - **Observation:** the pass-through baseline showed isolated spikes up to 48.8 ms (44.8 ms before the switch) while its p95 stayed at 1.1 ms. Their source (relay, broker or Docker Desktop scheduling) was not isolated; this is listed as a limitation. The per-message data stay in `experiments/results/` (not committed) and can be shared on request.
-- **End-to-end check (2026-12-04, `main` at PR #8 with all seven services):** an observer in the Docker network recorded `twin/state` while `fault_injection` set the levels.
-
-| Setting | Duration | Telemetry lost | Twin `missed_messages` | Twin `sync_lag_ms` mean / p95 / max / min |
-|---|---|---|---|---|
-| Normal (0, 0, 0 %) | 120 s | 0 of 119 | 0 | 2.5 / 3 / 3 / 2 ms |
-| N1 (200, 50, 5 %) | 300 s | 21 of 299 (7.02 %, within 5 ± 3.78) | 21 | 203.8 / 247 / 270 / 154 ms |
-
-  The twin counted exactly the messages that the relay dropped, and the control loop kept switching the pump under N1. The N1 maximum of 270 ms includes the broker hop from the relay to the twin; the relay's own bound in the validation above is 250 + 20 ms.
 
 ## D-023 – Network scenario set v2: every fault scenario at two network levels, paired seeds
 
@@ -257,4 +250,18 @@
 - **Rationale for the levels:** Both levels keep the delay plus jitter below the 1 s telemetry period, so messages cannot overtake each other and each message's synchronization lag stays measurable. N1 is a moderately degraded link; N2 is a strongly degraded link with half a telemetry period of mean delay. For comparison, [A1] measured a median latency of 44 ms with isolated peaks of 923 ms on a real cloud MQTT path. The levels are engineering choices for the experiment, not values taken from a standard.
 - **Effort:** Evaluation runs (5 seeds) take about 6.4 h per network level (4600 s per seed), 12.8 h for N1 and N2 together, in addition to the v1 runs. Calibration runs of the network variants are optional; they are needed only if Role B tunes network-specific behaviour.
 - **Alternatives considered:** (a) separate delay-only and loss-only levels (separates the two effects, but doubles the matrix; can be added later as new files); (b) new, unique seeds for the variants (keeps D-016 unchanged, but mixes the network effect with seed-to-seed variation); (c) only the fault-free scenarios and one leak scenario under degradation (cannot measure the D-021 target).
-- **Consequences:** 8 new scenario files. Set v2 is frozen like v1 once accepted. The experiment runner (open issue 11) must start the simulator and the relay with the run seed. Accepted by A, B and C on 2026-12-04, including the amendment of D-016. C noted that the evaluation runs exceed 13 h in total, so the experiment runner must work unattended (open issue 11).
+- **Consequences:** 8 new scenario files. Set v2 is frozen like v1 once accepted. The experiment runner (open issue 11) must start the simulator and the relay with the run seed. Requires acceptance by A, B and C, because it amends D-016.
+
+## D-024 – Dashboard: FlowFuse Dashboard 2.0 on Node-RED 5, flow kept in the repository
+
+- **Context:** The proposal names Node-RED for the dashboard (P8). The original dashboard package `node-red-dashboard` is marked on npm as no longer maintained and points to `@flowfuse/node-red-dashboard` or `node-red-contrib-uibuilder` as alternatives. The flow must be reproducible from the repository and editable by the team.
+- **Alternatives:**
+
+| Option | Advantages | Disadvantages |
+|---|---|---|
+| (a) `node-red-dashboard` (Dashboard 1) | Many examples | No longer maintained; built on AngularJS, which has reached end of life |
+| (b) `@flowfuse/node-red-dashboard` (Dashboard 2.0) | Maintained successor named by the Dashboard 1 deprecation notice; chart, gauge and text widgets cover Phases 1 and 3 | Fewer examples than Dashboard 1 |
+| (c) `node-red-contrib-uibuilder` | Full control over the page | Requires writing the front end in HTML/JavaScript ourselves |
+
+- **Decision:** Option (b), version 1.38.0, on the official image `nodered/node-red:5.0.9-24` (Node-RED 5.0.9, Node.js 24). `package.json` and `package-lock.json` in `nodered/` pin both packages; the image installs them with `npm ci`, which checks the integrity hash of every package (the npm counterpart of D-017). `nodered/flows.json` is the source of truth: `./nodered` is mounted at `/flows` and `FLOWS=/flows/flows.json`, so a deploy in the editor writes directly into the repository file; runtime files stay in the named volume `nodered-data`. The broker node uses `${MQTT_HOST}` and `${MQTT_PORT}` (D-014). The dashboard only subscribes.
+- **Consequences:** The dashboard is at `http://localhost:1880/dashboard`. The editor has no login and is meant for local development only (security limitation in the report). Threshold values shown in the gauge are copied from `config/tank_params.yaml` and have to be kept in sync manually.

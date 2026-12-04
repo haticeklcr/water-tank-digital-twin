@@ -75,7 +75,7 @@ cp .env.example .env
 docker compose up -d --build
 docker compose ps
 ```
-The stack is ready when `wt-mosquitto` and `wt-influxdb` show `(healthy)` and the other containers are `Up`. The simulator publishes telemetry every second, the twin mirrors it and the control service switches the pump; the Node-RED dashboard is added during Phase 1.
+The stack is ready when `wt-mosquitto` and `wt-influxdb` show `(healthy)` and the other containers are `Up`. The simulator publishes telemetry every second, the twin mirrors it, the control service switches the pump and the dashboard shows the live level.
 
 | Container | Role |
 |---|---|
@@ -86,6 +86,7 @@ The stack is ready when `wt-mosquitto` and `wt-influxdb` show `(healthy)` and th
 | `wt-simulator` | Simulated tank: telemetry and ground truth |
 | `wt-twin` | Digital twin: prediction, residual, `twin/state` and alerts |
 | `wt-control` | Hysteresis control of the virtual pump (`pump/command`) |
+| `wt-nodered` | Node-RED dashboard |
 
 ### Run an experiment scenario
 `fault_injection` has the compose profile `experiment`, so `docker compose up` does not start it. It runs as a one-shot job against the running stack:
@@ -100,6 +101,8 @@ The first command validates every scenario file and exits; the second runs scena
 |---|---|---|
 | Mosquitto | `localhost:<MQTT_PORT>` (default `1883`) | Anonymous access, development only |
 | InfluxDB UI | `http://localhost:<INFLUX_PORT>` (default `8086`) | Log in with `INFLUX_ADMIN_USER` / `INFLUX_ADMIN_PASSWORD` from `.env`; data is in bucket `water_tank` |
+| Dashboard | `http://localhost:<NODERED_PORT>/dashboard` (default `1880`) | Live level, twin estimate, pump state; see `nodered/README.md` |
+| Node-RED editor | `http://localhost:<NODERED_PORT>` | No login, development only |
 
 Every MQTT message is stored in InfluxDB by `influx_writer`; the data model is described in `services/influx_writer/README.md`.
 
