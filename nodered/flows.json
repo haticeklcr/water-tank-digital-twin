@@ -4,7 +4,7 @@
         "type": "tab",
         "label": "Water Tank Dashboard",
         "disabled": false,
-        "info": "Live view of the N22 water tank digital twin (Role C). Subscribes to tank/telemetry and twin/state; publishes nothing.",
+        "info": "Live view of the N22 water tank digital twin (Role C). Subscribes to tank/telemetry, twin/state, alerts, faults/events and network/config; publishes nothing.",
         "env": []
     },
     {
@@ -538,6 +538,406 @@
         "valueType": "msg",
         "x": 390,
         "y": 340,
+        "wires": []
+    },
+    {
+        "id": "f8b24591938e01fb",
+        "type": "ui-group",
+        "name": "Faults and alerts",
+        "page": "1b404df497d2df31",
+        "width": 12,
+        "height": 1,
+        "order": 3,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default",
+        "keepLoaded": false,
+        "tab": ""
+    },
+    {
+        "id": "ca69df10f29759e3",
+        "type": "mqtt in",
+        "z": "0abc12c4137705fb",
+        "name": "alerts",
+        "topic": "alerts",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "f873f3812cbca72f",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 110,
+        "y": 420,
+        "wires": [
+            [
+                "4d6011cebb61a160",
+                "f585ef8cb6373fc6",
+                "09a51d44795ebd75"
+            ]
+        ]
+    },
+    {
+        "id": "546cb51967ecf106",
+        "type": "mqtt in",
+        "z": "0abc12c4137705fb",
+        "name": "faults/events",
+        "topic": "faults/events",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "f873f3812cbca72f",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 130,
+        "y": 520,
+        "wires": [
+            [
+                "735e89bf61bc7d03"
+            ]
+        ]
+    },
+    {
+        "id": "7e229f32fbdce6e2",
+        "type": "mqtt in",
+        "z": "0abc12c4137705fb",
+        "name": "network/config",
+        "topic": "network/config",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "f873f3812cbca72f",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 130,
+        "y": 580,
+        "wires": [
+            [
+                "4d6011cebb61a160",
+                "f585ef8cb6373fc6",
+                "735e89bf61bc7d03"
+            ]
+        ]
+    },
+    {
+        "id": "4d6011cebb61a160",
+        "type": "function",
+        "z": "0abc12c4137705fb",
+        "name": "Active alerts",
+        "func": "function clock(ts) {\n    return new Date(ts).toLocaleTimeString('en-GB', { timeZone: env.get('TZ') || 'UTC', hour12: false });\n}\nif (msg.topic === 'network/config') {\n    if (msg.payload.source !== 'fault_injection' || msg.payload.seq !== 0) {\n        return null;\n    }\n    context.set('active', {});\n    msg.payload = [];\n    return msg;\n}\nconst alert = msg.payload;\nconst active = context.get('active') || {};\nif (alert.state === 'RAISED') {\n    const evidence = Object.entries(alert.evidence || {}).map(([key, value]) => `${key}=${value}`).join(', ');\n    active[alert.alert_id] = {\n        ts: alert.ts,\n        time: clock(alert.ts),\n        type: alert.type,\n        severity: alert.severity,\n        message: alert.message,\n        evidence: evidence\n    };\n} else if (alert.state === 'CLEARED') {\n    delete active[alert.alert_id];\n}\ncontext.set('active', active);\nmsg.payload = Object.values(active).sort((a, b) => a.ts - b.ts);\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 390,
+        "y": 400,
+        "wires": [
+            [
+                "431e00215698c01e"
+            ]
+        ]
+    },
+    {
+        "id": "f585ef8cb6373fc6",
+        "type": "function",
+        "z": "0abc12c4137705fb",
+        "name": "Alert history",
+        "func": "function clock(ts) {\n    return new Date(ts).toLocaleTimeString('en-GB', { timeZone: env.get('TZ') || 'UTC', hour12: false });\n}\nif (msg.topic === 'network/config') {\n    if (msg.payload.source !== 'fault_injection' || msg.payload.seq !== 0) {\n        return null;\n    }\n    context.set('history', []);\n    msg.payload = [];\n    return msg;\n}\nconst alert = msg.payload;\nconst history = context.get('history') || [];\nhistory.unshift({ time: clock(alert.ts), type: alert.type, state: alert.state, severity: alert.severity });\ncontext.set('history', history.slice(0, 15));\nmsg.payload = context.get('history');\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 390,
+        "y": 440,
+        "wires": [
+            [
+                "81467fc3d37d2a2b"
+            ]
+        ]
+    },
+    {
+        "id": "735e89bf61bc7d03",
+        "type": "function",
+        "z": "0abc12c4137705fb",
+        "name": "Injected faults",
+        "func": "function clock(ts) {\n    return new Date(ts).toLocaleTimeString('en-GB', { timeZone: env.get('TZ') || 'UTC', hour12: false });\n}\nif (msg.topic === 'network/config') {\n    if (msg.payload.source !== 'fault_injection' || msg.payload.seq !== 0) {\n        return null;\n    }\n    context.set('injected', {});\n    msg.payload = [];\n    return msg;\n}\nconst event = msg.payload;\nconst injected = context.get('injected') || {};\nif (event.event === 'STARTED') {\n    injected[event.fault_id] = { ts: event.ts, time: clock(event.ts), type: event.type, fault_id: event.fault_id };\n} else if (event.event === 'STOPPED') {\n    delete injected[event.fault_id];\n}\ncontext.set('injected', injected);\nmsg.payload = Object.values(injected).sort((a, b) => a.ts - b.ts);\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 540,
+        "wires": [
+            [
+                "65cbe4ac7b24e2a0"
+            ]
+        ]
+    },
+    {
+        "id": "431e00215698c01e",
+        "type": "ui-table",
+        "z": "0abc12c4137705fb",
+        "group": "f8b24591938e01fb",
+        "name": "Active alerts (twin)",
+        "label": "Active alerts (twin)",
+        "order": 1,
+        "width": 12,
+        "height": 0,
+        "maxrows": 0,
+        "passthru": false,
+        "autocols": false,
+        "showSearch": false,
+        "deselect": true,
+        "selectionType": "none",
+        "columns": [
+            {
+                "title": "Raised",
+                "key": "time",
+                "keyType": "key",
+                "type": "text",
+                "width": "",
+                "align": "start"
+            },
+            {
+                "title": "Type",
+                "key": "type",
+                "keyType": "key",
+                "type": "text",
+                "width": "",
+                "align": "start"
+            },
+            {
+                "title": "Severity",
+                "key": "severity",
+                "keyType": "key",
+                "type": "text",
+                "width": "",
+                "align": "start"
+            },
+            {
+                "title": "Message",
+                "key": "message",
+                "keyType": "key",
+                "type": "text",
+                "width": "",
+                "align": "start"
+            },
+            {
+                "title": "Evidence",
+                "key": "evidence",
+                "keyType": "key",
+                "type": "text",
+                "width": "",
+                "align": "start"
+            }
+        ],
+        "mobileBreakpoint": "sm",
+        "mobileBreakpointType": "defaults",
+        "action": "replace",
+        "className": "",
+        "x": 650,
+        "y": 400,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "65cbe4ac7b24e2a0",
+        "type": "ui-table",
+        "z": "0abc12c4137705fb",
+        "group": "f8b24591938e01fb",
+        "name": "Injected faults (ground truth)",
+        "label": "Injected faults (ground truth)",
+        "order": 2,
+        "width": 6,
+        "height": 0,
+        "maxrows": 0,
+        "passthru": false,
+        "autocols": false,
+        "showSearch": false,
+        "deselect": true,
+        "selectionType": "none",
+        "columns": [
+            {
+                "title": "Started",
+                "key": "time",
+                "keyType": "key",
+                "type": "text",
+                "width": "",
+                "align": "start"
+            },
+            {
+                "title": "Type",
+                "key": "type",
+                "keyType": "key",
+                "type": "text",
+                "width": "",
+                "align": "start"
+            },
+            {
+                "title": "Fault ID",
+                "key": "fault_id",
+                "keyType": "key",
+                "type": "text",
+                "width": "",
+                "align": "start"
+            }
+        ],
+        "mobileBreakpoint": "sm",
+        "mobileBreakpointType": "defaults",
+        "action": "replace",
+        "className": "",
+        "x": 670,
+        "y": 540,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "81467fc3d37d2a2b",
+        "type": "ui-table",
+        "z": "0abc12c4137705fb",
+        "group": "f8b24591938e01fb",
+        "name": "Alert history (last 15)",
+        "label": "Alert history (last 15)",
+        "order": 3,
+        "width": 6,
+        "height": 0,
+        "maxrows": 0,
+        "passthru": false,
+        "autocols": false,
+        "showSearch": false,
+        "deselect": true,
+        "selectionType": "none",
+        "columns": [
+            {
+                "title": "Time",
+                "key": "time",
+                "keyType": "key",
+                "type": "text",
+                "width": "",
+                "align": "start"
+            },
+            {
+                "title": "Type",
+                "key": "type",
+                "keyType": "key",
+                "type": "text",
+                "width": "",
+                "align": "start"
+            },
+            {
+                "title": "State",
+                "key": "state",
+                "keyType": "key",
+                "type": "text",
+                "width": "",
+                "align": "start"
+            },
+            {
+                "title": "Severity",
+                "key": "severity",
+                "keyType": "key",
+                "type": "text",
+                "width": "",
+                "align": "start"
+            }
+        ],
+        "mobileBreakpoint": "sm",
+        "mobileBreakpointType": "defaults",
+        "action": "replace",
+        "className": "",
+        "x": 650,
+        "y": 440,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "09a51d44795ebd75",
+        "type": "switch",
+        "z": "0abc12c4137705fb",
+        "name": "Raised only",
+        "property": "payload.state",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "RAISED",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 380,
+        "y": 480,
+        "wires": [
+            [
+                "b11375af6060b19b"
+            ]
+        ]
+    },
+    {
+        "id": "b11375af6060b19b",
+        "type": "change",
+        "z": "0abc12c4137705fb",
+        "name": "Notification text",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "payload.severity & ' ' & payload.type & ': ' & payload.message",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 570,
+        "y": 480,
+        "wires": [
+            [
+                "211be946fe8507fc"
+            ]
+        ]
+    },
+    {
+        "id": "211be946fe8507fc",
+        "type": "ui-notification",
+        "z": "0abc12c4137705fb",
+        "ui": "fe8b990e6c6412ee",
+        "position": "top right",
+        "colorDefault": false,
+        "color": "#d62728",
+        "displayTime": "6",
+        "showCountdown": true,
+        "outputs": 0,
+        "allowDismiss": true,
+        "dismissText": "Close",
+        "allowConfirm": false,
+        "confirmText": "Confirm",
+        "showInput": false,
+        "inputType": "text",
+        "inputLabel": "",
+        "raw": false,
+        "className": "",
+        "name": "Alert popup",
+        "x": 770,
+        "y": 480,
         "wires": []
     }
 ]
