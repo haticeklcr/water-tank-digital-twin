@@ -203,9 +203,15 @@ class FaultDetector:
         else:
             self.pump_on_since_ms = None
 
-    def update(self, ts_ms: int, level_m: float, residual_m: float) -> DetectionResult:
-        """Process one telemetry message and return the alert changes."""
-        self.last_telemetry_ms = ts_ms
+    def update(
+        self, ts_ms: int, level_m: float, residual_m: float, received_ms: int | None = None
+    ) -> DetectionResult:
+        """Process one telemetry message and return the alert changes.
+
+        ``ts_ms`` is the measurement time; ``received_ms`` is the arrival time on the
+        clock of ``check_timeout`` (defaults to ``ts_ms``).
+        """
+        self.last_telemetry_ms = ts_ms if received_ms is None else received_ms
         self._remember(ts_ms, level_m, residual_m)
         conditions = self._level_conditions(ts_ms)
         result = DetectionResult()

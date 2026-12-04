@@ -241,3 +241,10 @@ def test_alert_event_has_the_contract_fields():
     fields = events[0][1].payload_fields()
     assert set(fields) == {"alert_id", "type", "state", "severity", "message", "evidence"}
     assert all(isinstance(v, (int, float)) for v in fields["evidence"].values())
+
+
+def test_timeout_uses_the_arrival_time_when_given():
+    detector = make_detector()
+    detector.update(ts(0), 1.0, 0.0, received_ms=5_000_000)
+    assert detector.check_timeout(5_000_000 + 9_000) == []
+    assert len(detector.check_timeout(5_000_000 + 10_500)) == 1

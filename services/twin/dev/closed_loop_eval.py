@@ -239,7 +239,7 @@ def run(seed: int, settings: RunSettings) -> LoopStats:
         window = active_window(settings.faults, step)
         twin_state = twin.handle_telemetry(telemetry, now_ms)
         stats.record_twin(step, state.level_m, twin_state, window is not None)
-        result = detector.update(ts, telemetry.level_m, twin_state["residual_m"])
+        result = detector.update(ts, telemetry.level_m, twin_state["residual_m"], now_ms)
         stats.record_alerts(step + (now_ms - ts) / 1000.0, result.events)
         if result.reset_twin:
             twin.level_est = None

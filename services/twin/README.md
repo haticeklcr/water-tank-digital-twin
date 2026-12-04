@@ -22,7 +22,21 @@ residual(k)   = level_measured(k) − level_pred(k)
 - The noise values come from the `sensor` section of `config/tank_params.yaml`; with the v0.1 values the gain converges to about 0.039. The log shows the current gain every 10 messages.
 - The prediction and the estimate are limited to `0 … height_m`.
 
-`sync_lag_ms` is the publish time of `twin/state` minus the `ts` of the telemetry message. `missed_messages` counts the `seq` values missing since the previous `twin/state`. A lower `seq` with a later `ts` is treated as a publisher restart and re-initialises the twin; an older or duplicate message is ignored. `health` is always `"OK"` until fault detection and alerts are added in Phase 3.
+`sync_lag_ms` is the publish time of `twin/state` minus the `ts` of the telemetry message. `missed_messages` counts the `seq` values missing since the previous `twin/state`. A lower `seq` with a later `ts` is treated as a publisher restart and re-initialises the twin; an older or duplicate message is ignored. `health` comes from the fault detection below.
+
+## Fault detection (D-027)
+
+`detection.py` checks every received telemetry message, in this order, and publishes `alerts` (QoS 1) with the same `alert_id` for RAISED and CLEARED:
+
+| Alert | Condition (settings in the `twin` section of `config/tank_params.yaml`) |
+|---|---|
+| `STUCK_SENSOR` | All readings of the last `stuck_window_s` (at least 3) have a variance ≤ `stuck_variance_threshold_m2`; readings at 0 m or at the tank height are excluded |
+| `PUMP_FAILURE` | `pump_check_window_s` after a pump ON command, the level slope is below `pump_slope_tolerance_ratio` × the expected rise |
+| `LEAK` | Mean residual over `residual_window_s` below `−leak_residual_threshold_m`; waits during the pump check and while a stuck-sensor or pump-failure alert is active |
+| `OVERFLOW` / `DRY_RUN` | Measured level at or beyond `safety_limits` |
+| `TELEMETRY_TIMEOUT` | No telemetry for more than `telemetry_timeout_s` (checked every second, also without messages); cleared by the next message |
+
+An alert clears after its condition has been absent for `clear_after_s`. When a stuck-sensor or pump-failure alert clears, the twin re-initialises its estimate from the next measurement. `health` is `FAULT` with an active LEAK, STUCK_SENSOR or PUMP_FAILURE alert, `SUSPECT` with any other active alert and `OK` otherwise. The thresholds are provisional until the calibration runs (D-016).
 
 ## MQTT interface (see `CONTRACT.md`)
 
@@ -31,6 +45,7 @@ residual(k)   = level_measured(k) − level_pred(k)
 | Subscribe | `tank/telemetry` | 0 |
 | Subscribe | `pump/command` | 1 |
 | Publish | `twin/state` (one per telemetry message) | 0 |
+| Publish | `alerts` (on RAISED and CLEARED) | 1 |
 
 ## Configuration (D-014)
 

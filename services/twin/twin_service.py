@@ -1,7 +1,8 @@
 """Digital twin service of the water tank.
 
 Subscribes to ``tank/telemetry`` and ``pump/command``, predicts the water level
-with the tank mass balance and publishes ``twin/state`` (CONTRACT.md v0.1).
+with the tank mass balance and publishes ``twin/state`` and ``alerts``
+(CONTRACT.md v0.1). Fault detection is in ``detection.py`` (D-027).
 """
 
 from __future__ import annotations
@@ -10,10 +11,12 @@ import json
 import logging
 import math
 import os
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import detection as dt
 import paho.mqtt.client as mqtt
 import yaml
 from wt_common import runtime
@@ -24,9 +27,12 @@ SCHEMA_VERSION = "0.1"
 TELEMETRY_TOPIC = "tank/telemetry"
 PUMP_COMMAND_TOPIC = "pump/command"
 TWIN_STATE_TOPIC = "twin/state"
+ALERTS_TOPIC = "alerts"
 TELEMETRY_QOS = 0
 PUMP_COMMAND_QOS = 1
 TWIN_STATE_QOS = 0
+ALERTS_QOS = 1
+TIMEOUT_CHECK_INTERVAL_S = 1.0
 PUMP_STATES = ("ON", "OFF")
 LEVEL_DECIMALS = 4
 
@@ -180,8 +186,11 @@ class TwinService:
     is the sensor noise, and the gain follows from both.
     """
 
-    def __init__(self, params: TankParams) -> None:
+    def __init__(self, params: TankParams, detector: dt.FaultDetector | None = None) -> None:
         self.params = params
+        self.detector = detector
+        self.alert_seq = 0
+        self.outbox: list[dict] = []
         self.seq = 0
         self.last_seq: int | None = None
         self.last_ts: int | None = None
@@ -211,6 +220,45 @@ class TwinService:
         effective = PumpCommand(ts=self.switch_time_ms(command.ts), command=command.command)
         self.pump_events.append(effective)
         self.pump_events.sort(key=lambda event: event.ts)
+        if self.detector is not None:
+            self.detector.handle_pump_command(command.ts, command.command)
+
+    def queue_alert(self, event: dt.AlertEvent, now_ms: int) -> None:
+        """Wrap an alert event in the message envelope and keep it for publishing."""
+        self.outbox.append(
+            {
+                "schema_version": SCHEMA_VERSION,
+                "ts": now_ms,
+                "source": SERVICE_NAME,
+                "seq": self.alert_seq,
+                **event.payload_fields(),
+            }
+        )
+        self.alert_seq += 1
+
+    def take_alerts(self) -> list[dict]:
+        """Return the alerts queued since the last call."""
+        alerts, self.outbox = self.outbox, []
+        return alerts
+
+    def detect(self, telemetry: Telemetry, residual: float, now_ms: int) -> str:
+        """Run the fault detector on one message and return the health value."""
+        if self.detector is None:
+            return "OK"
+        result = self.detector.update(telemetry.ts, telemetry.level_m, residual, now_ms)
+        for event in result.events:
+            self.queue_alert(event, now_ms)
+        if result.reset_twin:
+            log.info("Twin re-initialised from the next measurement after the fault cleared")
+            self.level_est = None
+        return self.detector.health
+
+    def check_timeout(self, now_ms: int) -> None:
+        """Queue a TELEMETRY_TIMEOUT alert when telemetry has stopped."""
+        if self.detector is None:
+            return
+        for event in self.detector.check_timeout(now_ms):
+            self.queue_alert(event, now_ms)
 
     def pump_segments(
         self, start_ms: int, end_ms: int, reported_state: str
@@ -305,6 +353,7 @@ class TwinService:
             "missed_messages": self.missed_since_publish,
             "health": "OK",
         }
+        payload["health"] = self.detect(telemetry, residual, now_ms)
         self.seq += 1
         self.missed_since_publish = 0
         return payload
@@ -348,18 +397,45 @@ def log_twin_state(state: dict, gain: float) -> None:
         )
 
 
-def make_message_handler(service: TwinService) -> runtime.MessageHandler:
+def log_alerts(alerts: list[dict]) -> None:
+    for alert in alerts:
+        level = logging.WARNING if alert["state"] == "RAISED" else logging.INFO
+        log.log(level, "Alert %s %s %s", alert["type"], alert["state"], alert["evidence"])
+
+
+def publish_alerts(client: mqtt.Client, service: TwinService) -> None:
+    """Publish the queued alerts with QoS 1 (CONTRACT 2)."""
+    alerts = service.take_alerts()
+    for alert in alerts:
+        encoded = json.dumps(alert, separators=(",", ":"), allow_nan=False)
+        client.publish(ALERTS_TOPIC, encoded, qos=ALERTS_QOS)
+    log_alerts(alerts)
+
+
+def make_message_handler(service: TwinService, lock: threading.Lock) -> runtime.MessageHandler:
     """Return the MQTT message handler of the twin service."""
 
     def on_message(client: mqtt.Client, topic: str, payload: bytes) -> None:
-        state = handle_message(service, topic, payload)
-        if state is None:
-            return
-        encoded = json.dumps(state, separators=(",", ":"), allow_nan=False)
-        client.publish(TWIN_STATE_TOPIC, encoded, qos=TWIN_STATE_QOS)
-        log_twin_state(state, service.last_gain)
+        with lock:
+            state = handle_message(service, topic, payload)
+            if state is not None:
+                encoded = json.dumps(state, separators=(",", ":"), allow_nan=False)
+                client.publish(TWIN_STATE_TOPIC, encoded, qos=TWIN_STATE_QOS)
+                log_twin_state(state, service.last_gain)
+            publish_alerts(client, service)
 
     return on_message
+
+
+def make_timeout_check(service: TwinService, lock: threading.Lock) -> runtime.PeriodicAction:
+    """Return the periodic TELEMETRY_TIMEOUT check, which also runs without messages."""
+
+    def check(client: mqtt.Client) -> None:
+        with lock:
+            service.check_timeout(int(time.time() * 1000))
+            publish_alerts(client, service)
+
+    return check
 
 
 def main() -> int:
@@ -368,6 +444,7 @@ def main() -> int:
     config_path = Path(os.environ.get("CONFIG_PATH", DEFAULT_CONFIG_PATH))
     try:
         params = load_tank_params(config_path)
+        detection_params = dt.load_detection_params(config_path)
         settings = load_runtime_settings()
     except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError):
         log.exception("Startup failed")
@@ -380,11 +457,15 @@ def main() -> int:
         params.pump_flow_m3s,
         config_path,
     )
+    log.info("Fault detection (D-027): %s", detection_params)
+    service = TwinService(params, dt.FaultDetector(detection_params))
+    lock = threading.Lock()
     runtime.run_mqtt_service(
         settings,
         [(TELEMETRY_TOPIC, TELEMETRY_QOS), (PUMP_COMMAND_TOPIC, PUMP_COMMAND_QOS)],
-        make_message_handler(TwinService(params)),
+        make_message_handler(service, lock),
         log,
+        periodic=(TIMEOUT_CHECK_INTERVAL_S, make_timeout_check(service, lock)),
     )
     return 0
 
