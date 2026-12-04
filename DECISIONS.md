@@ -31,6 +31,7 @@
 | D-023 | 2026-11-30 | Network scenario set v2: every fault scenario at two network levels, paired seeds | Accepted | A, all |
 | D-024 | 2026-12-04 | Experiment runner: fresh services per run, seed check, run manifest | Proposed | A, C |
 | D-025 | 2026-12-04 | Twin state correction: scalar Kalman filter with pump-switch timing | Proposed | B |
+| D-026 | 2026-12-04 | Dashboard: FlowFuse Dashboard 2.0 on Node-RED 5, flow kept in the repository | Proposed | C |
 | D-027 | 2026-12-04 | Fault detection in the twin: signature checks in a fixed order, provisional thresholds | Proposed | B |
 
 ---
@@ -318,6 +319,20 @@
 | N2 (500 ± 150 ms, 10 %) | 1.01 mm | 1.34 mm | 5.8 mm | 10.0 mm |
 
   Both variants meet the S0 target of D-021; the aligned switch time is kept. The other rows of the evidence table and the seed-42 command lines are unchanged.
+
+## D-026 – Dashboard: FlowFuse Dashboard 2.0 on Node-RED 5, flow kept in the repository
+
+- **Context:** The proposal names Node-RED for the dashboard (P8). The original dashboard package `node-red-dashboard` is marked on npm as no longer maintained and points to `@flowfuse/node-red-dashboard` or `node-red-contrib-uibuilder` as alternatives. The flow must be reproducible from the repository and editable by the team.
+- **Alternatives:**
+
+| Option | Advantages | Disadvantages |
+|---|---|---|
+| (a) `node-red-dashboard` (Dashboard 1) | Many examples | No longer maintained; built on AngularJS, which has reached end of life |
+| (b) `@flowfuse/node-red-dashboard` (Dashboard 2.0) | Maintained successor named by the Dashboard 1 deprecation notice; chart, gauge and text widgets cover Phases 1 and 3 | Fewer examples than Dashboard 1 |
+| (c) `node-red-contrib-uibuilder` | Full control over the page | Requires writing the front end in HTML/JavaScript ourselves |
+
+- **Decision:** Option (b), version 1.38.0, on the official image `nodered/node-red:5.0.9-24` (Node-RED 5.0.9, Node.js 24). `package.json` and `package-lock.json` in `nodered/` pin both packages; the image installs them with `npm ci`, which checks the integrity hash of every package (the npm counterpart of D-017). `nodered/flows.json` is the source of truth: `./nodered` is mounted at `/flows` and `FLOWS=/flows/flows.json`, so a deploy in the editor writes directly into the repository file; runtime files stay in the named volume `nodered-data`. The broker node uses `${MQTT_HOST}` and `${MQTT_PORT}` (D-014). The dashboard only subscribes.
+- **Consequences:** The dashboard is at `http://localhost:1880/dashboard`. The editor has no login and is meant for local development only (security limitation in the report). Threshold values shown in the gauge are copied from `config/tank_params.yaml` and have to be kept in sync manually.
 
 ## D-027 – Fault detection in the twin: signature checks in a fixed order, provisional thresholds
 
