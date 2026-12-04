@@ -36,7 +36,7 @@ residual(k)   = level_measured(k) − level_pred(k)
 | `OVERFLOW` / `DRY_RUN` | Measured level at or beyond `safety_limits` |
 | `TELEMETRY_TIMEOUT` | No telemetry for more than `telemetry_timeout_s` (checked every second, also without messages); cleared by the next message |
 
-An alert clears after its condition has been absent for `clear_after_s`. When a stuck-sensor or pump-failure alert clears, the twin re-initialises its estimate from the next measurement. `health` is `FAULT` with an active LEAK, STUCK_SENSOR or PUMP_FAILURE alert, `SUSPECT` with any other active alert and `OK` otherwise. The thresholds are provisional until the calibration runs (D-016).
+While a STUCK_SENSOR alert is active the twin skips the Kalman correction and keeps the model prediction, so `level_est_m` follows the tank instead of the frozen reading. An alert clears after its condition has been absent for `clear_after_s`. When a stuck-sensor or pump-failure alert clears, the twin re-initialises its estimate from the next measurement. `health` is `FAULT` with an active LEAK, STUCK_SENSOR or PUMP_FAILURE alert, `SUSPECT` with any other active alert and `OK` otherwise. The thresholds are provisional until the calibration runs (D-016).
 
 ## MQTT interface (see `CONTRACT.md`)
 

@@ -73,6 +73,7 @@ class LoopStats:
     errors: list[float] = field(default_factory=list)
     residuals: list[float] = field(default_factory=list)
     fault_residuals: list[float] = field(default_factory=list)
+    fault_errors: list[float] = field(default_factory=list)
     violations: int = 0
     alerts: list[tuple[float, str, str]] = field(default_factory=list)
     first_on_in_fault_s: dict[str, float] = field(default_factory=dict)
@@ -83,9 +84,13 @@ class LoopStats:
     ) -> None:
         if step < WARMUP_STEPS:
             return
-        self.errors.append(abs(true_level - twin_state["level_est_m"]))
-        target = self.fault_residuals if fault_active else self.residuals
-        target.append(twin_state["residual_m"])
+        error = abs(true_level - twin_state["level_est_m"])
+        self.errors.append(error)
+        if fault_active:
+            self.fault_errors.append(error)
+            self.fault_residuals.append(twin_state["residual_m"])
+        else:
+            self.residuals.append(twin_state["residual_m"])
 
     def record_command(self, command: dict, window: FaultWindow | None) -> None:
         """Remember the first pump ON inside a fault window (D-021, pump failure)."""
@@ -93,9 +98,9 @@ class LoopStats:
             on_s = (command["ts"] - START_MS) / 1000.0
             self.first_on_in_fault_s.setdefault(window.type, on_s)
 
-    def record_alerts(self, time_s: float, events) -> None:
-        for event in events:
-            self.alerts.append((time_s, event.type, event.state))
+    def record_alerts(self, time_s: float, alerts: list[dict]) -> None:
+        for alert in alerts:
+            self.alerts.append((time_s, alert["type"], alert["state"]))
 
     def summary(self, final_gain: float) -> dict:
         result = {
@@ -107,6 +112,8 @@ class LoopStats:
         }
         if self.fault_residuals:
             result["fault_residual_mean_mm"] = statistics.mean(self.fault_residuals) * 1000
+            result["fault_mae_mm"] = statistics.mean(self.fault_errors) * 1000
+            result["fault_max_mm"] = max(self.fault_errors) * 1000
         return result
 
 
@@ -146,6 +153,7 @@ def pass_command_to_twin(twin, tw, command: dict, raw_switch_time: bool) -> None
     if raw_switch_time:
         twin.pump_events.append(pump_command)
         twin.pump_events.sort(key=lambda event: event.ts)
+        twin.detector.handle_pump_command(pump_command.ts, pump_command.command)
     else:
         twin.handle_pump_command(pump_command)
 
@@ -211,8 +219,7 @@ def run(seed: int, settings: RunSettings) -> LoopStats:
     loss_rng = random.Random(seed + 7)
     delay_rng = random.Random(seed + 11)
     control = cs.ControlService(cs.load_thresholds(CONFIG))
-    twin = tw.TwinService(params)
-    detector = dt.FaultDetector(dt.load_detection_params(CONFIG))
+    twin = tw.TwinService(params, dt.FaultDetector(dt.load_detection_params(CONFIG)))
     if settings.fixed_gain is not None:
         use_fixed_gain(twin, settings.fixed_gain, params.height_m)
     limits = sim_config.safety
@@ -224,7 +231,8 @@ def run(seed: int, settings: RunSettings) -> LoopStats:
         ts = START_MS + 1000 * step
         if not limits.dry_run_level_m < state.level_m < limits.overflow_level_m:
             stats.violations += 1
-        stats.record_alerts(step, detector.check_timeout(ts))
+        twin.check_timeout(ts)
+        stats.record_alerts(step, twin.take_alerts())
         if loss_rng.random() < settings.loss:
             continue
         now_ms = ts + arrival_offset_ms(delay_rng, settings)
@@ -239,10 +247,7 @@ def run(seed: int, settings: RunSettings) -> LoopStats:
         window = active_window(settings.faults, step)
         twin_state = twin.handle_telemetry(telemetry, now_ms)
         stats.record_twin(step, state.level_m, twin_state, window is not None)
-        result = detector.update(ts, telemetry.level_m, twin_state["residual_m"], now_ms)
-        stats.record_alerts(step + (now_ms - ts) / 1000.0, result.events)
-        if result.reset_twin:
-            twin.level_est = None
+        stats.record_alerts(step + (now_ms - ts) / 1000.0, twin.take_alerts())
         command = control.handle_telemetry(
             cs.Telemetry(seq=step, level_m=telemetry.level_m, pump_state=reading.pump_state, ts=ts),
             now_ms / 1000.0,
@@ -250,7 +255,6 @@ def run(seed: int, settings: RunSettings) -> LoopStats:
         if command is not None:
             model.set_pump(command["command"])
             pass_command_to_twin(twin, tw, command, settings.raw_switch_time)
-            detector.handle_pump_command(command["ts"], command["command"])
             stats.record_command(command, window)
     stats.final_gain = twin.last_gain
     return stats

@@ -302,6 +302,20 @@ class TwinService:
         self.level_var = (1.0 - gain) * prior_var
         self.last_gain = gain
 
+    def sensor_stuck(self) -> bool:
+        """True while a STUCK_SENSOR alert is active (D-027)."""
+        return self.detector is not None and dt.STUCK_SENSOR in self.detector.active
+
+    def predict_only(self, level_pred: float, dt_s: float) -> None:
+        """Keep the model prediction and ignore the frozen reading (D-027).
+
+        The estimate then follows the mass balance with the measured outflow, which
+        a stuck level sensor does not affect; its variance keeps growing.
+        """
+        self.level_est = level_pred
+        self.level_var += self.process_var_per_s2 * dt_s**2
+        self.last_gain = 0.0
+
     def reset(self, telemetry: Telemetry) -> None:
         """Initialise the twin from one measurement."""
         if self.last_ts is not None:
@@ -332,7 +346,10 @@ class TwinService:
         else:
             level_pred = self.predict(telemetry)
             dt_s = (telemetry.ts - self.last_ts) / 1000.0
-            self.correct(level_pred, telemetry.level_m, dt_s)
+            if self.sensor_stuck():
+                self.predict_only(level_pred, dt_s)
+            else:
+                self.correct(level_pred, telemetry.level_m, dt_s)
 
         residual = telemetry.level_m - level_pred
         self.last_seq = telemetry.seq

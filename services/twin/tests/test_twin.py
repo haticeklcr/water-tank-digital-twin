@@ -410,3 +410,15 @@ def test_message_handler_publishes_state_and_alerts():
     assert topics.count(("twin/state", 0)) == 6
     alerts = [msg for topic, msg, _ in client.published if topic == "alerts"]
     assert [a["type"] for a in alerts][:1] == ["OVERFLOW"]
+
+
+def test_twin_predicts_only_while_the_sensor_is_stuck():
+    service = detecting_service()
+    run_service(service, range(20), noisy_level(5))
+    states = run_service(service, range(20, 40), 0.92)
+    stuck_from = next(i for i, state in enumerate(states) if state["health"] == "FAULT")
+    later = states[stuck_from + 1 :]
+    # The model keeps falling at 4 mm/s while the reading stays at 0.92 m.
+    drops = [a["level_est_m"] - b["level_est_m"] for a, b in pairwise(later)]
+    assert all(drop == pytest.approx(0.004, abs=1e-4) for drop in drops)
+    assert service.last_gain == 0.0
