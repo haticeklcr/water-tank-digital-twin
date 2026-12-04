@@ -41,6 +41,7 @@ class ScenarioRunner:
         self._wait = wait if wait is not None else self._stop.wait
         self._fault_seq = 0
         self._network_seq = 0
+        self._pending: list[Any] = []
 
     def stop(self) -> None:
         self._stop.set()
@@ -67,6 +68,22 @@ class ScenarioRunner:
         log.info("Scenario %s finished: %d event(s) published", scenario.scenario_id, published)
         return published
 
+    def wait_for_delivery(self, timeout_s: float) -> bool:
+        """Wait until every published message has been handed to the broker; False on timeout or failure."""
+        deadline = time.monotonic() + timeout_s
+        for info in self._pending:
+            wait_for_publish = getattr(info, "wait_for_publish", None)
+            if wait_for_publish is None:
+                continue
+            try:
+                wait_for_publish(max(0.0, deadline - time.monotonic()))
+            except (RuntimeError, ValueError):
+                return False
+            if not info.is_published():
+                return False
+        self._pending.clear()
+        return True
+
     def _wait_until(self, target: float) -> bool:
         while not self._stop.is_set():
             remaining = target - self._clock()
@@ -82,7 +99,10 @@ class ScenarioRunner:
         network = self._scenario.network
         payload = self._envelope(self._network_seq)
         payload.update(delay_ms=network.delay_ms, jitter_ms=network.jitter_ms, loss_pct=network.loss_pct)
-        self._publisher.publish(TOPIC_NETWORK_CONFIG, json.dumps(payload, separators=(",", ":")), qos=QOS, retain=True)
+        info = self._publisher.publish(
+            TOPIC_NETWORK_CONFIG, json.dumps(payload, separators=(",", ":")), qos=QOS, retain=True
+        )
+        self._pending.append(info)
         self._network_seq += 1
         log.info("network/config: delay=%d ms jitter=%d ms loss=%.1f %%",
                  network.delay_ms, network.jitter_ms, network.loss_pct)
@@ -90,7 +110,9 @@ class ScenarioRunner:
     def _publish_fault(self, event: ScheduledEvent) -> None:
         payload = self._envelope(self._fault_seq)
         payload.update(fault_id=event.fault_id, type=event.type, action=event.action, params=dict(event.params))
-        self._publisher.publish(TOPIC_FAULTS_CONTROL, json.dumps(payload, separators=(",", ":")), qos=QOS)
+        self._pending.append(
+            self._publisher.publish(TOPIC_FAULTS_CONTROL, json.dumps(payload, separators=(",", ":")), qos=QOS)
+        )
         self._fault_seq += 1
         log.info("t=%.0f s faults/control: %s %s (%s) params=%s",
                  event.at_s, event.action, event.type, event.fault_id, dict(event.params))

@@ -1,4 +1,4 @@
-"""Entry point: python -m fault_injection --scenario <file> | --validate <file or folder>"""
+"""Entry point: python -m fault_injection --scenario <file> | --validate [<file or scenarios folder>]"""
 
 from __future__ import annotations
 
@@ -12,48 +12,82 @@ from pathlib import Path
 
 import paho.mqtt.client as mqtt
 
-from fault_injection.scenario import load_scenario
 from fault_injection.runner import ScenarioRunner
+from fault_injection.scenario import (
+    check_seed_reuse,
+    default_scenarios_dir,
+    is_scenarios_dir,
+    load_scenario,
+    resolve_scenario_file,
+    scenario_files,
+)
 
 log = logging.getLogger("fault_injection")
+
+DELIVERY_TIMEOUT_S = 5.0
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Replay an experiment scenario over MQTT.")
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--scenario", help="Scenario file to run (default: SCENARIO_PATH environment variable)")
-    group.add_argument("--validate", help="Validate a scenario file or every *.yaml in a folder, then exit")
+    group.add_argument(
+        "--scenario", help="Scenario file in the scenarios folder (default: SCENARIO_PATH environment variable)"
+    )
+    group.add_argument(
+        "--validate",
+        nargs="?",
+        const="",
+        help="Validate one scenario file, or every scenario file and the seed rules if no file is given, then exit",
+    )
     parser.add_argument("--no-wait-end", action="store_true", help="Exit after the last event instead of at duration_s")
     args = parser.parse_args(argv)
-    if not args.validate and not args.scenario:
+    if args.validate is None and not args.scenario:
         args.scenario = os.environ.get("SCENARIO_PATH")
         if not args.scenario:
             parser.error("--scenario, --validate or SCENARIO_PATH is required")
     return args
 
 
-def validate(target: str) -> int:
-    path = Path(target)
-    files = sorted(path.glob("*.yaml")) if path.is_dir() else [path]
+def validate(target: str | None, base_dir: Path | None = None) -> int:
+    base = default_scenarios_dir() if base_dir is None else base_dir
+    whole_folder = not target or is_scenarios_dir(target, base)
+    try:
+        files = list(scenario_files(base).values()) if whole_folder else [resolve_scenario_file(target, base)]
+    except ValueError as exc:
+        print(f"FAIL  {exc}")
+        return 1
     if not files:
-        print(f"No scenario files found in {path}")
+        print(f"No scenario files found in {Path(base).resolve()}")
         return 1
     failures = 0
+    loaded = {}
     for file in files:
         try:
             scenario = load_scenario(file)
-            print(f"OK    {file.name:<24} {scenario.scenario_id:<4} {len(scenario.events)} event(s), "
-                  f"{scenario.duration_s:.0f} s, seeds {len(scenario.calibration_seeds)}+{len(scenario.evaluation_seeds)}")
+            loaded[file.name] = scenario
+            network = scenario.network
+            print(
+                f"OK    {file.name:<24} {scenario.scenario_id:<6} {len(scenario.events)} event(s), "
+                f"{scenario.duration_s:.0f} s, "
+                f"seeds {len(scenario.calibration_seeds)}+{len(scenario.evaluation_seeds)}, "
+                f"network {network.delay_ms}+/-{network.jitter_ms} ms, {network.loss_pct:g} %"
+            )
         except (OSError, ValueError) as exc:
             failures += 1
             print(f"FAIL  {file.name:<24} {exc}")
     print(f"\n{len(files) - failures}/{len(files)} scenario files valid")
+    if whole_folder:
+        seed_errors = check_seed_reuse(loaded)
+        for error in seed_errors:
+            print(f"FAIL  seeds: {error}")
+        print("Seed rules: OK" if not seed_errors else f"Seed rules: {len(seed_errors)} violation(s)")
+        failures += len(seed_errors)
     return 0 if failures == 0 else 1
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    if args.validate:
+    if args.validate is not None:
         return validate(args.validate)
 
     logging.basicConfig(
@@ -62,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
         stream=sys.stdout,
     )
     try:
-        scenario = load_scenario(args.scenario)
+        scenario = load_scenario(resolve_scenario_file(args.scenario, default_scenarios_dir()))
     except (OSError, ValueError) as exc:
         log.exception("Invalid scenario: %s", exc)
         return 2
@@ -106,8 +140,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         runner.run(wait_for_end=not args.no_wait_end)
     finally:
-        client.loop_stop()
+        if not runner.wait_for_delivery(DELIVERY_TIMEOUT_S):
+            log.warning("Not every message was confirmed by the broker within %.0f s", DELIVERY_TIMEOUT_S)
         client.disconnect()
+        client.loop_stop()
     return 0
 
 

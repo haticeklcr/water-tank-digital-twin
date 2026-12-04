@@ -1,0 +1,28 @@
+schema_version: "0.1"
+scenario_id: N2-S3
+name: pump_failure_n2
+description: >
+  Scenario S3 (pump failure) under network level N2: 500 ± 150 ms delay and 10 %
+  loss on the sensor telemetry stream (tank/telemetry). Fault events, duration
+  and seeds are identical to S3 (D-023), so differences to S3 are caused by the
+  network.
+duration_s: 1000
+seeds:
+  calibration: [131, 132, 133]
+  evaluation: [231, 232, 233, 234, 235]
+network:
+  delay_ms: 500
+  jitter_ms: 150
+  loss_pct: 10.0
+events:
+  - at_s: 300
+    fault_id: n2-s3-pump
+    type: PUMP_FAILURE
+    action: START
+    params:
+      delivered_flow_ratio: 0.0
+  - at_s: 700
+    fault_id: n2-s3-pump
+    type: PUMP_FAILURE
+    action: STOP
+    params: {}
