@@ -4,7 +4,7 @@
 
 Live view of the tank and its digital twin, built with FlowFuse Dashboard 2.0 (`@flowfuse/node-red-dashboard`) on Node-RED 5 (D-026).
 
-## Contents of the dashboard (Phase 1)
+## Contents of the dashboard
 
 | Group | Widget | Source |
 |---|---|---|
@@ -14,8 +14,12 @@ Live view of the tank and its digital twin, built with FlowFuse Dashboard 2.0 (`
 | Status | Twin residual (mm) | `twin/state` → `residual_m` |
 | Status | Synchronization lag (ms) | `twin/state` → `sync_lag_ms` |
 | Status | Twin health | `twin/state` → `health` |
+| Faults and alerts | Active alerts of the twin: raised time, type, severity, message, evidence; a `CLEARED` alert leaves the table | `alerts` |
+| Faults and alerts | Injected faults (ground truth): faults currently applied by the simulator | `faults/events` |
+| Faults and alerts | Alert history: the last 15 `RAISED` and `CLEARED` events | `alerts` |
+| Pop-up | Notification for every `RAISED` alert | `alerts` |
 
-The dashboard only subscribes; it publishes nothing. The broker address comes from `MQTT_HOST` and `MQTT_PORT` (D-014), referenced as `${MQTT_HOST}` and `${MQTT_PORT}` in the broker configuration node. The limits shown in the gauge are copied from `config/tank_params.yaml` and must be updated there if the parameters change.
+The dashboard only subscribes; it publishes nothing. The three tables are cleared when a new scenario starts, i.e. on the first `network/config` message of a `fault_injection` run (`source = fault_injection`, `seq = 0`), so alerts of a previous run do not stay on screen when the experiment runner recreates the twin (D-024). Their state lives in the flow context and is lost when Node-RED restarts. Clock times use the time zone in `TZ` (default `Europe/Istanbul`, set in `.env`). The broker address comes from `MQTT_HOST` and `MQTT_PORT` (D-014), referenced as `${MQTT_HOST}` and `${MQTT_PORT}` in the broker configuration node. The limits shown in the gauge are copied from `config/tank_params.yaml` and must be updated there if the parameters change.
 
 ## Files
 

@@ -158,6 +158,7 @@ services:
     environment:
       MQTT_HOST: mosquitto
       MQTT_PORT: "1883"
+      TZ: ${TZ:-Europe/Istanbul}
     volumes:
       - ./nodered:/flows
       - nodered-data:/data
