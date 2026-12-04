@@ -17,6 +17,7 @@ import argparse
 import random
 import statistics
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -24,6 +25,75 @@ SERVICE_FOLDERS = ("services/simulator", "services/control", "services/twin", "s
 CONFIG = REPO_ROOT / "config" / "tank_params.yaml"
 START_MS = 1_000_000
 WARMUP_STEPS = 5
+
+
+@dataclass
+class LoopStats:
+    """Errors and residuals collected during one closed loop."""
+
+    errors: list[float] = field(default_factory=list)
+    residuals: list[float] = field(default_factory=list)
+    leak_residuals: list[float] = field(default_factory=list)
+    violations: int = 0
+
+    def record_twin(
+        self, step: int, true_level: float, twin_state: dict, leak: tuple[int, int] | None
+    ) -> None:
+        if step < WARMUP_STEPS:
+            return
+        self.errors.append(abs(true_level - twin_state["level_est_m"]))
+        fault_active = leak is not None and leak[0] <= step < leak[1]
+        target = self.leak_residuals if fault_active else self.residuals
+        target.append(twin_state["residual_m"])
+
+    def summary(self, final_gain: float) -> dict:
+        result = {
+            "mae_mm": statistics.mean(self.errors) * 1000,
+            "max_mm": max(self.errors) * 1000,
+            "residual_sd_mm": statistics.pstdev(self.residuals) * 1000,
+            "violation_steps": self.violations,
+            "final_gain": final_gain,
+        }
+        if self.leak_residuals:
+            result["leak_residual_mean_mm"] = statistics.mean(self.leak_residuals) * 1000
+        return result
+
+
+def import_services():
+    """Import the services from their folders (they are not installed packages)."""
+    for folder in SERVICE_FOLDERS:
+        sys.path.insert(0, str(REPO_ROOT / folder))
+    import control_service
+    import twin_service
+    from simulator import config, model, sensor
+
+    return control_service, twin_service, config, model, sensor
+
+
+def use_fixed_gain(twin, gain: float, height_m: float) -> None:
+    """Replace the Kalman correction of ``twin`` with a constant gain."""
+
+    def correct_with_fixed_gain(level_pred, level_measured, dt_s):
+        estimate = level_pred + gain * (level_measured - level_pred)
+        twin.level_est = min(max(estimate, 0.0), height_m)
+        twin.last_gain = gain
+
+    twin.correct = correct_with_fixed_gain
+
+
+def apply_leak_schedule(model, faults, leak: tuple[int, int] | None, step: int) -> None:
+    if leak is None:
+        return
+    if step == leak[0]:
+        model.start_leak(faults.leak.max_rate_m3s, faults.leak.ramp_s)
+    elif step == leak[1]:
+        model.stop_leak()
+
+
+def pump_command_for_twin(tw, command: dict, ignore_switch_time: bool):
+    """Pass the command to the twin; ts 0 applies it to the whole next interval."""
+    command_ts = 0 if ignore_switch_time else command["ts"]
+    return tw.PumpCommand(ts=command_ts, command=command["command"])
 
 
 def run(
@@ -35,36 +105,20 @@ def run(
     ignore_switch_time: bool = False,
 ) -> dict:
     """Run one closed loop and return error and residual statistics in mm."""
-    for folder in SERVICE_FOLDERS:
-        sys.path.insert(0, str(REPO_ROOT / folder))
-    import control_service as cs
-    import twin_service as tw
-    from simulator.config import load_config
-    from simulator.model import TankModel
-    from simulator.sensor import SensorModel
-
-    sim_config = load_config(CONFIG)
+    cs, tw, sim_config_module, sim_model, sim_sensor = import_services()
+    sim_config = sim_config_module.load_config(CONFIG)
     params = tw.load_tank_params(CONFIG)
-    model = TankModel(sim_config, random.Random(seed))
-    sensor = SensorModel(sim_config, random.Random(seed + 1))
+    model = sim_model.TankModel(sim_config, random.Random(seed))
+    sensor = sim_sensor.SensorModel(sim_config, random.Random(seed + 1))
     loss_rng = random.Random(seed + 7)
     control = cs.ControlService(cs.load_thresholds(CONFIG))
     twin = tw.TwinService(params)
     if fixed_gain is not None:
-        def correct_with_fixed_gain(level_pred, level_measured, dt_s):
-            estimate = level_pred + fixed_gain * (level_measured - level_pred)
-            twin.level_est = min(max(estimate, 0.0), params.height_m)
-            twin.last_gain = fixed_gain
-
-        twin.correct = correct_with_fixed_gain
+        use_fixed_gain(twin, fixed_gain, params.height_m)
     limits = sim_config.safety
-    errors, residuals, leak_residuals = [], [], []
-    violations = 0
+    stats = LoopStats()
     for step in range(duration_s):
-        if leak and step == leak[0]:
-            model.start_leak(sim_config.faults.leak.max_rate_m3s, sim_config.faults.leak.ramp_s)
-        if leak and step == leak[1]:
-            model.stop_leak()
+        apply_leak_schedule(model, sim_config.faults, leak, step)
         state = model.step()
         reading = sensor.read(state)
         ts = START_MS + 1000 * step
@@ -78,12 +132,9 @@ def run(
         )
         if loss_rng.random() >= loss:
             twin_state = twin.handle_telemetry(telemetry, ts)
-            if step >= WARMUP_STEPS:
-                errors.append(abs(state.level_m - twin_state["level_est_m"]))
-                fault_active = leak and leak[0] <= step < leak[1]
-                (leak_residuals if fault_active else residuals).append(twin_state["residual_m"])
-        if state.level_m >= limits.overflow_level_m or state.level_m <= limits.dry_run_level_m:
-            violations += 1
+            stats.record_twin(step, state.level_m, twin_state, leak)
+        if not limits.dry_run_level_m < state.level_m < limits.overflow_level_m:
+            stats.violations += 1
         command = control.handle_telemetry(
             cs.Telemetry(
                 seq=step, level_m=telemetry.level_m, pump_state=reading.pump_state, ts=ts
@@ -92,18 +143,8 @@ def run(
         )
         if command is not None:
             model.set_pump(command["command"])
-            command_ts = 0 if ignore_switch_time else command["ts"]
-            twin.handle_pump_command(tw.PumpCommand(ts=command_ts, command=command["command"]))
-    result = {
-        "mae_mm": statistics.mean(errors) * 1000,
-        "max_mm": max(errors) * 1000,
-        "residual_sd_mm": statistics.pstdev(residuals) * 1000,
-        "violation_steps": violations,
-        "final_gain": twin.last_gain,
-    }
-    if leak_residuals:
-        result["leak_residual_mean_mm"] = statistics.mean(leak_residuals) * 1000
-    return result
+            twin.handle_pump_command(pump_command_for_twin(tw, command, ignore_switch_time))
+    return stats.summary(twin.last_gain)
 
 
 def main() -> int:
