@@ -77,7 +77,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 |---|---|---|---|
 | Problem Definition and Objectives | 10 | In progress | Measurable objectives accepted (D-021) |
 | Literature and Technical Background | 15 | In progress | `report/references.bib`: 7 verified entries, all from Role A (5 cited, 2 backup); B and C pending (open issue 10) |
-| System Design and Methodology | 20 | In progress | `CONTRACT.md`, `DECISIONS.md`, tank model in `services/simulator/simulator/model.py`, `experiments/scenarios/README.md` |
+| System Design and Methodology | 20 | In progress | `CONTRACT.md`, `DECISIONS.md`; Role A part in `report/sections/design_A.md` (tank, sensor, fault and network models, scenario design; experiment procedure after the pilot run) |
 | Implementation or Reproduction | 25 | In progress | PR #1–#10 merged; all services in `docker-compose.yml`; unit tests: simulator 58, relay 41, fault injection 51, experiment runner 28, influx_writer 34, control 30, twin 24; 12/12 scenario files valid |
 | Experimental Evaluation | 15 | In progress | Scenario sets v1 and v2 with separate calibration and evaluation seeds (D-016, D-023); relay validated live against fixed criteria (D-022); end-to-end check under N1 (D-022) |
 | Originality and Technical Contribution | 10 | In progress | Own tank model, fault injection pipeline and network impairment relay; twin model: Role B |
@@ -108,7 +108,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 ## 4. Role Sections
 
 ### Role A – Simulation & Fault (Hatice Kılıçer)
-- **Current phase / step:** Phase 5 · Step 5.1 (experiment runner)
+- **Current phase / step:** Phase 5 · Step 5.R1 (report: system design, Role A part)
 - **Done:**
   - Repository skeleton, `.gitattributes`, `.gitignore`, `README.md`
   - `CONTRACT.md` v0.1 draft and `config/tank_params.yaml`
@@ -135,7 +135,8 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - Compose integration PR #7 approved; end-to-end check on `main` with all seven services under normal network and N1 (D-022); `compose.dev.yml` removed (D-015)
   - Phase 4 closure PR #10 approved by B and merged
   - Experiment runner (D-024): fresh services and seed check per run, run manifest, resume, sleep prevention on Windows; 28 unit tests
-- **Next:** pilot run (S1, seed 111) with C once issue 13 is merged; then the calibration batch (normal network, 4.0 h) for B
+  - PR #11 (experiment runner) approved by B and merged; report draft `report/sections/design_A.md`, Sections 1–6 and 8
+- **Next:** pilot run (S1, seed 111) with C once issue 13 is merged, then Section 7 of `design_A.md`; calibration batch (normal network, 4.0 h) after B's Phase 2 twin (D-025) is merged and C's per-run export is available
 - **Blocked by:** Open issue 13 (compose `RANDOM_SEED`, C) for the pilot run
 - **References added:** 5 / 3, plus 2 verified backups (`report/references.bib`, `report/sections/related_work_A.md`)
 
