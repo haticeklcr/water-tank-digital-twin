@@ -143,16 +143,17 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 - **References added:** 5 / 3, plus 2 verified backups (`report/references.bib`, `report/sections/related_work_A.md`)
 
 ### Role B – Twin & Control (Esma)
-- **Current phase / step:** Phase 3 · Step 3.4 (fault detection in review; thresholds provisional until Step 3.5)
+- **Current phase / step:** Phase 3 · Step 3.5 (thresholds frozen on the calibration batch, in review)
 - **Done:**
   - Phase 0: `CONTRACT.md` v0.1 reviewed and approved; D-009 (control input) decided
   - Reviews: PR #3, PR #4, PR #11 and PR #14 approved; D-014, D-016, D-017, D-020, D-021 and D-023 accepted (D-021 with a clarification on alert types for precision)
   - Phase 1 (PR #6, merged): control service (hysteresis on the measured level, one command per switch with retry after 5 s), twin service (Euler prediction, residual, `seq` gap counting, restart detection, `sync_lag_ms`, `twin/state`), shared runtime helpers in `services/common/` (`wt_common`), hash-locked Docker images (D-017), 62 unit tests; SonarCloud findings fixed
   - Phase 2 (PR #13, merged): scalar Kalman correction in the twin (D-025); control ignores duplicate, out-of-order and stale telemetry (> 3 s) and logs telemetry gaps; manual-override limitation documented (issue #12)
   - Phase 3: fault detection in `services/twin/detection.py` (D-027): STUCK_SENSOR, PUMP_FAILURE, LEAK, OVERFLOW, DRY_RUN, TELEMETRY_TIMEOUT on `alerts` (QoS 1) and `health` in `twin/state`; prediction only during a stuck sensor; pump switch aligned to the tank step (correction in D-025); development tool runs the scenario files with network delay; development seeds 1–20 on all 12 scenarios: 0 alerts in S0, 0 of 180 faults missed, detection LEAK ≤ 41.2 s, STUCK_SENSOR ≤ 4.6 s, PUMP_FAILURE ≤ 17.1 s; live Docker check with a stuck sensor (raised after about 4 s, cleared about 10 s after the repair); twin 65, common 9 and control 35 unit tests
-  - Literature sources selected (6; `related_work_B.md` in progress)
-- **Next:** Step 3.5: tune and freeze the `twin` thresholds on the calibration batch (D-016), which runs with this twin; only threshold values change after the calibration runs (D-027)
-- **Blocked by:** Calibration batch and per-run CSV export (A, C)
+  - Phase 3 · Step 3.5: calibration batch `calibration_normal` replayed offline with `services/twin/dev/calibrate.py`; 12 of 12 runs: 0 missed, 0 unexpected fault alerts, LEAK 38.0 / 39.0 s, STUCK_SENSOR 3.0 s, PUMP_FAILURE 16.0 s; thresholds frozen unchanged with their margins (D-027)
+  - Literature: 12 sources verified (reading notes); `related_work_B.md` in progress
+- **Next:** evaluation batch (A) after this pull request; then check the twin and detection results, `related_work_B.md` and the Role B report sections
+- **Blocked by:** None
 - **References added:** 0 / 3
 
 ### Role C – Infrastructure, Data & Visualization (Ceyda)
