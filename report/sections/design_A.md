@@ -18,7 +18,7 @@ Role A provides the parts of the system that stand in for the physical world and
 | `faults/events` | simulator | The moment a fault actually takes effect |
 | `network/config` | fault_injection | Delay, jitter and loss of the relay (retained) |
 
-Two separations shape the design. First, the true tank state is published on its own topic that the twin and the control service must not subscribe to (D-004), so the twin works only with what a real deployment would observe while the evaluation can still compare it with the truth. Second, a fault request and its effect are different events: the fault injection service asks for a fault, and the simulator reports when it was applied, together with the first affected telemetry sequence number (D-007). Detection times are therefore measured from the moment the tank changed, not from the moment the request was sent.
+Two separations shape the design. First, the true tank state is published on its own topic that the twin and the control service must not subscribe to (D-004), so the twin works only with what a real deployment would observe while the evaluation can still compare it with the truth. Second, a fault request and its effect are different events: the fault injection service asks for a fault, and the simulator reports when it was applied, together with the first affected telemetry sequence number (D-007). Detection times are therefore measured from the moment the tank changed, not from the moment the request was sent. The pump failure is the exception: a failed pump has no effect while it is off, so its detection time is measured from the first pump `ON` command inside the fault window, and the time from the fault start is reported as well (D-021).
 
 ## 2. Tank Model
 
