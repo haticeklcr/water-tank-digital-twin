@@ -35,7 +35,7 @@ The 3 s limit is well above the largest delay of the network scenarios (N2: 500 
 
 ## Known limitation: manual pump commands
 
-The dashboard may publish `pump/command` with `reason: "MANUAL"` (CONTRACT 3.3), but the control service does not subscribe to `pump/command` (CONTRACT Section 2). It sees a manual switch only through the reported `pump_state` in telemetry and applies the hysteresis rule again on the next message. A manual `OFF` while the level is at or below `low_threshold_m` is therefore switched back `ON` within about one second, and a manual `ON` above `high_threshold_m` is switched back `OFF`. Between the thresholds a manual command is kept. Supporting a manual override period requires a contract change (control subscribing to `pump/command`); this is tracked as a GitHub issue.
+The dashboard may publish `pump/command` with `reason: "MANUAL"` (CONTRACT 3.3), but the control service does not subscribe to `pump/command` (CONTRACT Section 2). It sees a manual switch only through the reported `pump_state` in telemetry and applies the hysteresis rule again on the next message. A manual `OFF` while the level is at or below `low_threshold_m` is therefore switched back `ON` within about one second, and a manual `ON` above `high_threshold_m` is switched back `OFF`. Between the thresholds a manual command is kept. Supporting a manual override period requires a contract change (control subscribing to `pump/command`); this is tracked in issue #12.
 
 ## Configuration (D-014)
 
