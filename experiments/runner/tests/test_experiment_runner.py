@@ -310,8 +310,9 @@ def test_restore_clears_network_and_recreates_relay(tmp_path):
 def test_manifest_rejects_foreign_columns(tmp_path):
     path = tmp_path / "manifest.csv"
     path.write_text("a,b\n1,2\n", encoding="utf-8")
+    manifest = Manifest(path)
     with pytest.raises(ValueError):
-        Manifest(path).completed_run_ids()
+        manifest.completed_run_ids()
 
 
 def test_manifest_appends_header_once(tmp_path):
@@ -344,3 +345,19 @@ def test_cli_rejects_unknown_scenario(capsys):
 
 def test_cli_rejects_wrong_repo(tmp_path, capsys):
     assert cli.main(["--set", "evaluation", "--level", "normal", "--repo", str(tmp_path), "--dry-run"]) == 2
+
+
+def test_cli_execute_exit_codes(tmp_path, capsys):
+    runs = build_plan([info()], "evaluation", ["normal"], seeds=[211])
+    shell, clock = FakeShell(), FakeClock()
+    runner, _ = make_runner(tmp_path / "ok", shell, clock)
+    assert cli.execute(runner, runs, build=False) == 0
+    shell, clock = FakeShell(), FakeClock()
+    shell.run_result = Result(1)
+    runner, _ = make_runner(tmp_path / "failed", shell, clock)
+    assert cli.execute(runner, runs, build=False) == 1
+    shell, clock = FakeShell(), FakeClock()
+    shell.fail_when = "docker info"
+    runner, _ = make_runner(tmp_path / "preflight", shell, clock)
+    assert cli.execute(runner, runs, build=False) == 2
+    assert "Preflight failed: docker info failed" in capsys.readouterr().out
