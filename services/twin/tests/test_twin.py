@@ -169,6 +169,25 @@ def test_late_pump_command_applies_to_the_next_interval():
     assert service.pump_state == "ON"
 
 
+def test_delayed_pump_command_applies_from_the_start_of_its_step():
+    service = tw.TwinService(PARAMS)
+    first = telemetry(0, 1.0)
+    service.handle_telemetry(first, now_ms=0)
+    # Control reacts to telemetry 0 that arrived 300 ms late (network delay).
+    service.handle_pump_command(tw.PumpCommand(ts=first.ts + 300, command="ON"))
+    assert service.pump_events[0].ts == first.ts
+    state = service.handle_telemetry(telemetry(1, 1.006), now_ms=0)
+    assert state["level_pred_m"] == pytest.approx(1.006)
+
+
+def test_pump_command_during_a_gap_snaps_to_a_step_boundary():
+    service = tw.TwinService(PARAMS)
+    first = telemetry(0, 1.0)
+    service.handle_telemetry(first, now_ms=0)
+    service.handle_pump_command(tw.PumpCommand(ts=first.ts + 2450, command="ON"))
+    assert service.pump_events[0].ts == first.ts + 2000
+
+
 def test_future_pump_command_waits_for_its_time():
     service = tw.TwinService(PARAMS)
     first = telemetry(0, 1.0)

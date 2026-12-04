@@ -48,6 +48,7 @@ class TankParams:
     pump_flow_m3s: float
     level_noise_std_m: float
     outflow_noise_std_m3s: float
+    step_s: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,7 @@ def load_tank_params(path: Path) -> TankParams:
     tank = config["tank"]
     flows = config["flows"]
     sensor = config["sensor"]
+    simulation = config.get("simulation", {})
     params = TankParams(
         tank_id=str(tank["tank_id"]),
         area_m2=float(tank["area_m2"]),
@@ -87,9 +89,10 @@ def load_tank_params(path: Path) -> TankParams:
         pump_flow_m3s=float(flows["pump_flow_m3s"]),
         level_noise_std_m=float(sensor["level_noise_std_m"]),
         outflow_noise_std_m3s=float(sensor["outflow_noise_std_m3s"]),
+        step_s=float(simulation.get("step_s", 1.0)),
     )
-    if params.area_m2 <= 0 or params.height_m <= 0:
-        raise ValueError("area_m2 and height_m must be positive")
+    if params.area_m2 <= 0 or params.height_m <= 0 or params.step_s <= 0:
+        raise ValueError("area_m2, height_m and step_s must be positive")
     if params.level_noise_std_m < 0 or params.outflow_noise_std_m3s < 0:
         raise ValueError("sensor noise standard deviations must be >= 0")
     return params
@@ -191,9 +194,22 @@ class TwinService:
         self.measurement_var = params.level_noise_std_m**2
         self.process_var_per_s2 = (params.outflow_noise_std_m3s / params.area_m2) ** 2
 
+    def switch_time_ms(self, command_ts: int) -> int:
+        """Time from which the simulator applies a pump command (D-025).
+
+        The tank applies a command at its next step, for the whole step, so the
+        switch is moved back to the start of the step in which the command arrived:
+        the last telemetry time plus whole step periods.
+        """
+        if self.last_ts is None or command_ts <= self.last_ts:
+            return command_ts
+        step_ms = round(self.params.step_s * 1000)
+        return command_ts - (command_ts - self.last_ts) % step_ms
+
     def handle_pump_command(self, command: PumpCommand) -> None:
-        """Queue a pump switch at the time it was commanded."""
-        self.pump_events.append(command)
+        """Queue a pump switch at the time the tank applies it."""
+        effective = PumpCommand(ts=self.switch_time_ms(command.ts), command=command.command)
+        self.pump_events.append(effective)
         self.pump_events.sort(key=lambda event: event.ts)
 
     def pump_segments(

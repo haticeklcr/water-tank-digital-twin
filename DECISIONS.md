@@ -309,6 +309,15 @@
   - During an unmodelled fault the estimate follows the model, so it drifts away from the true level (about 5 cm during the S1 leak) while the residual grows. This is intended: the residual becomes the fault signal for Phase 3. State error is evaluated in fault-free runs only (D-021).
   - A pump command that reaches the simulator after its next step (delay above about 1 s) is applied one step later than the twin assumes; this affects only the Phase 4 runs with large delays and is reported as a limitation.
   - References: [B3] Kalman (1960) for the filter; [B6] Sayghe et al. (2026) for a Kalman-corrected twin of a water process whose innovation residual drives detection.
+- **Correction (B, 2026-12-04, Phase 3):** The development tool used for the evidence above applied telemetry loss to the twin only; the control service still received every message. In the system the relay drops a message for both, because both subscribe to `tank/telemetry`. With the loss applied to both, a pump command always follows a telemetry message that the twin also received, so the row "10 % loss, switch timing ignored: max 28.7 mm" does not describe the real system and is withdrawn. The tool was also extended with network delay (D-022). This showed that splitting the prediction exactly at the command `ts` is slightly wrong: the simulator applies a command at its next step for the whole step, so under delay the twin switched the pump `delay` too late. The twin now moves the switch time back to the start of the step in which the command arrived (`switch_time_ms`; step length from `simulation.step_s`). Development evidence, scenario files S0, N1-S0 and N2-S0, seeds 1–20, `--scenario <id> --seeds 1-20` with and without `--raw-switch-time`:
+
+| Network | Mean MAE, aligned switch time | Mean MAE, raw command ts | Largest error, aligned | Largest error, raw |
+|---|---|---|---|---|
+| Normal | 0.78 mm | 0.78 mm | 4.8 mm | 4.8 mm |
+| N1 (200 ± 50 ms, 5 %) | 0.92 mm | 0.99 mm | 5.3 mm | 5.8 mm |
+| N2 (500 ± 150 ms, 10 %) | 1.01 mm | 1.34 mm | 5.8 mm | 10.0 mm |
+
+  Both variants meet the S0 target of D-021; the aligned switch time is kept. The other rows of the evidence table and the seed-42 command lines are unchanged.
 
 ## D-027 – Fault detection in the twin: signature checks in a fixed order, provisional thresholds
 
@@ -338,14 +347,15 @@
   - An alert is raised as soon as its condition holds and cleared with the same `alert_id` after the condition has been absent for `clear_after_s`. When a stuck-sensor or pump-failure alert clears, the twin re-initialises its estimate from the next measurement, because the estimate followed the frozen reading or the wrong pump model during the fault.
   - `health` is `FAULT` while a LEAK, STUCK_SENSOR or PUMP_FAILURE alert is active, `SUSPECT` while only another alert is active, and `OK` otherwise.
 - **Provisional values** (`twin` section of `config/tank_params.yaml`): `residual_window_s` 30, `leak_residual_threshold_m` 0.015, `stuck_window_s` 4, `stuck_variance_threshold_m2` 1e-10, `pump_check_window_s` 15, `pump_slope_tolerance_ratio` 0.25, `clear_after_s` 10, `telemetry_timeout_s` 10. They come from development seeds 1–20 only. They are tuned on the calibration runs and frozen before any evaluation run (D-016); the frozen values and their evidence are added to this entry.
-- **Development evidence** (not a reported result): Role A's tank and sensor models, the control service, the twin and the detector in one process, seeds 1–20 (outside scenario sets v1 and v2), the fault windows of S1–S3, without network delay.
+- **Development evidence** (not a reported result): `services/twin/dev/closed_loop_eval.py --scenario <id> --seeds 1-20` runs Role A's tank, sensor and fault models, the control service, the twin and the detector in one process with the fault windows and network settings of the scenario files, but with development seeds 1–20 (outside scenario sets v1 and v2). Loss and delay are applied to the telemetry of both the twin and the control service, as in the relay. Detection time is measured from the fault start, for the pump failure from the first ON command in the fault window (D-021).
 
-| Loss | S0 alerts | LEAK time (mean / max) | STUCK_SENSOR time | PUMP_FAILURE time (from the first ON) | Missed | Extra alerts |
+| Network | S0 alerts | LEAK (mean / max) | STUCK_SENSOR (mean / max) | PUMP_FAILURE (mean / max) | Missed | Other alerts |
 |---|---|---|---|---|---|---|
-| 0 % | 0 | 38.0 / 40 s | 3.0 / 3 s | 15.0 / 15 s | 0 of 60 | DRY_RUN in every S3 run (a real violation, D-021) |
-| 10 % | 0 | 38.0 / 40 s | 3.0 / 4 s | 15.2 / 17 s | 0 of 60 | Same |
+| Normal | 0 | 38.0 / 40.0 s | 3.0 / 3.0 s | 15.0 / 15.0 s | 0 of 60 | DRY_RUN in every S3 run |
+| N1 | 0 | 38.2 / 41.2 s | 3.2 / 4.2 s | 16.0 / 16.1 s | 0 of 60 | Same |
+| N2 | 0 | 38.5 / 40.6 s | 3.4 / 4.6 s | 16.0 / 17.1 s | 0 of 60 | Same |
 
-  Each fault alert was raised once per run and cleared after the fault ended (leak 51–60 s, stuck sensor 10–12 s, pump failure 14–16 s).
+  The DRY_RUN alerts are real threshold violations: with the pump failed, the tank runs dry (D-021 clarification). Each fault alert was raised once per run and cleared after the fault ended.
 - **Consequences:**
   - All three fault types are detected well inside the D-021 targets in development; the calibration runs add network delay and the seeds of scenario set v1.
   - The control service still follows the frozen reading during a stuck sensor (D-009); the twin's alert does not change the pump command. A fallback to the twin estimate would change D-009 and needs a team decision.

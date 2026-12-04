@@ -18,7 +18,7 @@ residual(k)   = level_measured(k) − level_pred(k)
 ```
 
 - `Δt` is taken from the telemetry timestamps, so a gap after lost messages is predicted over its full length, and the larger `P⁻` makes the twin trust the next measurement more.
-- `pump_on` follows the commands on `pump/command`. Each command is stored with its `ts`, and the prediction is split at that time when the pump switches inside the interval. Before the first command the reported `pump_state` is used.
+- `pump_on` follows the commands on `pump/command`. The simulator applies a command at its next step for the whole step, so the twin moves the command `ts` back to the start of the step in which it arrived (`simulation.step_s`) and splits the prediction there when the pump switches inside a telemetry gap. Before the first command the reported `pump_state` is used.
 - The noise values come from the `sensor` section of `config/tank_params.yaml`; with the v0.1 values the gain converges to about 0.039. The log shows the current gain every 10 messages.
 - The prediction and the estimate are limited to `0 … height_m`.
 
@@ -67,10 +67,11 @@ The tests cover the mass balance, a step-by-step comparison with `samples/ground
 
 ## Development evaluation
 
-`dev/closed_loop_eval.py` runs Role A's tank and sensor models, the control service and the twin together without MQTT and prints the state error against the true level (D-016: use seeds outside scenario set v1). Options: `--seed`, `--duration`, `--loss`, `--leak START STOP`, `--fixed-gain K`, `--ignore-switch-time`.
+`dev/closed_loop_eval.py` runs Role A's tank and sensor models, the control service and the twin together without MQTT and prints the state error against the true level and the alerts of the fault detector (D-016: use seeds outside the scenario sets; seeds 100–299 are refused). Loss and delay are applied to the telemetry of both the twin and the control service, as in the relay. Options: `--seed`, `--seeds 1-20` (batch summary), `--scenario <scenario_id>` (duration, faults and network of a file in `experiments/scenarios/`, e.g. `S1` or `N2-S3`), `--duration`, `--loss`, `--delay-ms`, `--jitter-ms`, `--leak START STOP`, `--stuck START STOP`, `--pump-failure START STOP`, `--fixed-gain K`, `--raw-switch-time`.
 
 ```powershell
 .venv\Scripts\python.exe services\twin\dev\closed_loop_eval.py
+.venv\Scripts\python.exe services\twin\dev\closed_loop_eval.py --scenario N2-S3 --seeds 1-20
 ```
 
 ## Docker
