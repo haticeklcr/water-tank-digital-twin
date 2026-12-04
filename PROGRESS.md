@@ -99,16 +99,16 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | 8 | Agree on a state error target for the twin (Phase 2 DoD; proposal: MAE < 1 cm, max < 3 cm) | B | Closed (agreed by B in the PR #4 review for S0: MAE < 1 cm, max < 3 cm of `\|h_true − level_est_m\|`; B records the decision in her pull request) |
 | 9 | Agree on measurable objectives: detection time per fault type, detection rate, false alarm rate, synchronization lag (proposal: D-021); fix them before any evaluation run | A, B | Closed (D-021 accepted on 2026-12-04) |
 | 10 | Literature: at least 3 verified references per member, 8–10 in total (current: A 5 + 2 backup, B 0, C 0) | B, C | Open |
-| 11 | Experiment runner: each run must start the simulator and the relay with the run seed (`RANDOM_SEED`) before the scenario is replayed; `fault_injection` only logs the seeds (raised by B in the PR #4 review). The evaluation runs exceed 13 h in total, so the runner must work unattended (C, 2026-12-04) | A, C | In progress (runner in `experiments/runner/`, D-024; waits for issue 13 and the pilot run) |
+| 11 | Experiment runner: each run must start the simulator and the relay with the run seed (`RANDOM_SEED`) before the scenario is replayed; `fault_injection` only logs the seeds (raised by B in the PR #4 review). The evaluation runs exceed 13 h in total, so the runner must work unattended (C, 2026-12-04) | A, C | Closed (runner in `experiments/runner/`, D-024; pilot run passed on 2026-12-04) |
 | 12 | Accept D-021 (B), D-022 (C) and D-023 (A, B, C; amends D-016) | B, C | Closed (accepted on 2026-12-04) |
-| 13 | Pass `RANDOM_SEED: ${RANDOM_SEED:-}` to `simulator` and `network_impairment` in `docker-compose.yml`, and accept D-024 | C | Open |
+| 13 | Pass `RANDOM_SEED: ${RANDOM_SEED:-}` to `simulator` and `network_impairment` in `docker-compose.yml`, and accept D-024 | C | Closed (PR #15; D-024 accepted on 2026-12-04) |
 
 ---
 
 ## 4. Role Sections
 
 ### Role A – Simulation & Fault (Hatice Kılıçer)
-- **Current phase / step:** Phase 5 · Step 5.R1 (report: system design, Role A part)
+- **Current phase / step:** Phase 5 · Step 5.3 (pilot run done); next Step 5.4 (calibration batch)
 - **Done:**
   - Repository skeleton, `.gitattributes`, `.gitignore`, `README.md`
   - `CONTRACT.md` v0.1 draft and `config/tank_params.yaml`
@@ -136,8 +136,10 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - Phase 4 closure PR #10 approved by B and merged
   - Experiment runner (D-024): fresh services and seed check per run, run manifest, resume, sleep prevention on Windows; 28 unit tests
   - PR #11 (experiment runner) approved by B and merged; report draft `report/sections/design_A.md`, Sections 1–6 and 8
-- **Next:** pilot run (S1, seed 111) with C once issue 13 is merged, then Section 7 of `design_A.md`; calibration batch (normal network, 4.0 h) after B's Phase 2 twin (D-025) is merged and C's per-run export is available
-- **Blocked by:** Open issue 13 (compose `RANDOM_SEED`, C) for the pilot run
+  - PR #14 (report draft) approved by B and merged; reviews of PR #13 (B, D-025) and PR #15 (C, dashboard and `RANDOM_SEED`)
+  - Pilot run with the experiment runner on the real stack (S1, seed 111, batch `pilot`): status `ok`, seed applied, scenario replayed completely, network settings restored (D-024); `design_A.md` Section 7
+- **Next:** calibration batch (normal network, 12 runs, 4.0 h) once B's Phase 3 twin with detection is merged (only the thresholds may change after calibration, D-016) and C's per-run export (`analysis/export_runs.py`) is available
+- **Blocked by:** B's Phase 3 pull request and C's export for the calibration batch
 - **References added:** 5 / 3, plus 2 verified backups (`report/references.bib`, `report/sections/related_work_A.md`)
 
 ### Role B – Twin & Control (Esma)
@@ -179,3 +181,4 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | 2026-11-30 | 1 | OK (mock data) | Mosquitto, InfluxDB and `influx_writer` up; 46 mock messages on `tank/telemetry`, `tank/telemetry/raw` and `alerts`: 45 written, 1 invalid message rejected, 0 write errors |
 | 2026-11-30 | 4 | FAIL, then OK | Relay validation against D-022 (600 s per phase): run 1 with the observer on the Windows host failed one of 16 checks (host port forwarding, see D-022); run 2 in the Docker network passed all 16 (`relay_validation_20261130T170505Z`) |
 | 2026-12-04 | 4 | OK | `main` at PR #8, all seven services from `docker-compose.yml`: normal network 0 of 119 lost, twin `sync_lag_ms` p95 3 ms; N1 21 of 299 lost (7.02 %), twin `missed_messages` 21, `sync_lag_ms` mean 203.8 ms, p95 247 ms; pump cycles under N1 |
+| 2026-12-04 | 5 | OK | Pilot run with the experiment runner (`main` at PR #15): S1, seed 111, status `ok` after 903.5 s; `Random seed: 111` in the simulator; leak start and stop at 300 s and 600 s; network settings restored after the batch |
