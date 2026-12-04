@@ -169,6 +169,25 @@ def test_late_pump_command_applies_to_the_next_interval():
     assert service.pump_state == "ON"
 
 
+def test_delayed_pump_command_applies_from_the_start_of_its_step():
+    service = tw.TwinService(PARAMS)
+    first = telemetry(0, 1.0)
+    service.handle_telemetry(first, now_ms=0)
+    # Control reacts to telemetry 0 that arrived 300 ms late (network delay).
+    service.handle_pump_command(tw.PumpCommand(ts=first.ts + 300, command="ON"))
+    assert service.pump_events[0].ts == first.ts
+    state = service.handle_telemetry(telemetry(1, 1.006), now_ms=0)
+    assert state["level_pred_m"] == pytest.approx(1.006)
+
+
+def test_pump_command_during_a_gap_snaps_to_a_step_boundary():
+    service = tw.TwinService(PARAMS)
+    first = telemetry(0, 1.0)
+    service.handle_telemetry(first, now_ms=0)
+    service.handle_pump_command(tw.PumpCommand(ts=first.ts + 2450, command="ON"))
+    assert service.pump_events[0].ts == first.ts + 2000
+
+
 def test_future_pump_command_waits_for_its_time():
     service = tw.TwinService(PARAMS)
     first = telemetry(0, 1.0)
@@ -261,3 +280,148 @@ def test_estimate_tracks_simulator_ground_truth():
         errors.append(abs(state["level_est_m"] - truth[parsed.seq]))
     assert statistics.mean(errors[20:]) < 0.003
     assert max(errors[20:]) < 0.01
+
+
+# ----- fault detection in the service (D-027) -------------------------------
+
+DETECTION = tw.dt.DetectionParams(
+    residual_window_s=30,
+    leak_residual_threshold_m=0.015,
+    stuck_window_s=4,
+    stuck_variance_threshold_m2=1e-10,
+    pump_check_window_s=15,
+    pump_slope_tolerance_ratio=0.25,
+    clear_after_s=10,
+    telemetry_timeout_s=10,
+    overflow_level_m=1.8,
+    dry_run_level_m=0.2,
+    height_m=2.0,
+    expected_pump_rise_m_s=0.006,
+)
+
+
+class FakeClient:
+    def __init__(self):
+        self.published = []
+
+    def publish(self, topic, payload, qos=0):
+        self.published.append((topic, json.loads(payload), qos))
+
+
+def detecting_service():
+    return tw.TwinService(PARAMS, tw.dt.FaultDetector(DETECTION))
+
+
+def noisy_level(seed, base=1.0, slope=-0.004):
+    rng = random.Random(seed)
+    return lambda seq: round(base + slope * seq + rng.gauss(0.0, 0.005), 4)
+
+
+def run_service(service, seqs, level):
+    states = []
+    for seq in seqs:
+        value = level(seq) if callable(level) else level
+        states.append(service.handle_telemetry(telemetry(seq, value), now_ms=0))
+    return states
+
+
+def test_shared_config_starts_a_detector():
+    params = tw.dt.load_detection_params(SHARED_CONFIG)
+    service = tw.TwinService(tw.load_tank_params(SHARED_CONFIG), tw.dt.FaultDetector(params))
+    assert service.handle_telemetry(telemetry(0, 1.0), now_ms=0)["health"] == "OK"
+
+
+def test_service_without_fault_reports_ok_and_no_alerts():
+    service = detecting_service()
+    states = run_service(service, range(200), noisy_level(1))
+    assert {state["health"] for state in states} == {"OK"}
+    assert service.take_alerts() == []
+
+
+def test_stuck_reading_gives_fault_health_and_an_alert_with_envelope():
+    service = detecting_service()
+    run_service(service, range(20), noisy_level(2))
+    states = run_service(service, range(20, 30), 0.92)
+    assert states[-1]["health"] == "FAULT"
+    alerts = service.take_alerts()
+    assert len(alerts) == 1
+    alert = alerts[0]
+    assert alert["type"] == "STUCK_SENSOR"
+    assert alert["state"] == "RAISED"
+    assert alert["source"] == "twin"
+    assert alert["schema_version"] == "0.1"
+    assert alert["seq"] == 0
+    assert service.take_alerts() == []
+
+
+def test_twin_is_reinitialised_when_a_stuck_sensor_clears():
+    service = detecting_service()
+    run_service(service, range(20), noisy_level(3))
+    run_service(service, range(20, 40), 0.92)
+    service.take_alerts()
+    states = run_service(service, range(40, 60), noisy_level(4, base=0.85, slope=0.0))
+    cleared = service.take_alerts()
+    assert [(a["type"], a["state"], a["seq"]) for a in cleared] == [
+        ("STUCK_SENSOR", "CLEARED", 1)
+    ]
+    after_clear = next(
+        i for i, state in enumerate(states) if state["health"] == "OK"
+    )
+    restart = states[after_clear + 1]
+    assert restart["residual_m"] == 0.0
+
+
+def test_pump_commands_reach_the_detector():
+    service = detecting_service()
+    service.handle_pump_command(tw.PumpCommand(ts=1_000_000, command="ON"))
+    assert service.detector.pump_on_since_ms == 1_000_000
+
+
+def test_timeout_check_queues_and_publishes_an_alert():
+    service = detecting_service()
+    now_ms = int(tw.time.time() * 1000)
+    service.handle_telemetry(telemetry(0, 1.0, ts=now_ms - 300), now_ms=now_ms)
+    client = FakeClient()
+    check = tw.make_timeout_check(service, tw.threading.Lock())
+    check(client)
+    assert client.published == []
+    service.check_timeout(now_ms + 11_000)
+    tw.publish_alerts(client, service)
+    topic, alert, qos = client.published[0]
+    assert (topic, qos) == ("alerts", 1)
+    assert alert["type"] == "TELEMETRY_TIMEOUT"
+    assert alert["severity"] == "WARNING"
+
+
+def test_message_handler_publishes_state_and_alerts():
+    service = detecting_service()
+    client = FakeClient()
+    on_message = tw.make_message_handler(service, tw.threading.Lock())
+    for seq in range(6):
+        payload = json.dumps(
+            {
+                "seq": seq,
+                "ts": 1_000_000 + 1000 * seq,
+                "tank_id": "tank-1",
+                "level_m": 1.85,
+                "outflow_m3s": 0.006,
+                "pump_state": "OFF",
+            }
+        ).encode()
+        on_message(client, "tank/telemetry", payload)
+    topics = [(topic, qos) for topic, _, qos in client.published]
+    assert topics.count(("twin/state", 0)) == 6
+    alerts = [msg for topic, msg, _ in client.published if topic == "alerts"]
+    assert [a["type"] for a in alerts][:1] == ["OVERFLOW"]
+
+
+def test_twin_predicts_only_while_the_sensor_is_stuck():
+    service = detecting_service()
+    run_service(service, range(20), noisy_level(5))
+    states = run_service(service, range(20, 40), 0.92)
+    stuck_from = next(i for i, state in enumerate(states) if state["health"] == "FAULT")
+    later = states[stuck_from + 1 :]
+    # The model keeps falling at 4 mm/s while the reading stays at 0.92 m.
+    drops = [a["level_est_m"] - b["level_est_m"] for a, b in pairwise(later)]
+    assert all(drop == pytest.approx(0.004, abs=1e-4) for drop in drops)
+    assert service.last_gain == 0.0

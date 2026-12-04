@@ -14,7 +14,7 @@ COPY requirements.lock .
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.lock
 
 COPY --from=common wt_common ./wt_common
-COPY twin_service.py .
+COPY detection.py twin_service.py ./
 
 RUN useradd --create-home --uid 10001 appuser
 USER appuser

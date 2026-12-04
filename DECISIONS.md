@@ -32,6 +32,7 @@
 | D-024 | 2026-12-04 | Experiment runner: fresh services per run, seed check, run manifest | Accepted | A, C |
 | D-025 | 2026-12-04 | Twin state correction: scalar Kalman filter with pump-switch timing | Proposed | B |
 | D-026 | 2026-12-04 | Dashboard: FlowFuse Dashboard 2.0 on Node-RED 5, flow kept in the repository | Proposed | C |
+| D-027 | 2026-12-04 | Fault detection in the twin: signature checks in a fixed order, provisional thresholds | Proposed | B |
 
 ---
 
@@ -310,6 +311,15 @@
   - During an unmodelled fault the estimate follows the model, so it drifts away from the true level (about 5 cm during the S1 leak) while the residual grows. This is intended: the residual becomes the fault signal for Phase 3. State error is evaluated in fault-free runs only (D-021).
   - A pump command that reaches the simulator after its next step (delay above about 1 s) is applied one step later than the twin assumes; this affects only the Phase 4 runs with large delays and is reported as a limitation.
   - References: [B3] Kalman (1960) for the filter; [B6] Sayghe et al. (2026) for a Kalman-corrected twin of a water process whose innovation residual drives detection.
+- **Correction (B, 2026-12-04, Phase 3):** The development tool used for the evidence above applied telemetry loss to the twin only; the control service still received every message. In the system the relay drops a message for both, because both subscribe to `tank/telemetry`. With the loss applied to both, a pump command always follows a telemetry message that the twin also received, so the row "10 % loss, switch timing ignored: max 28.7 mm" does not describe the real system and is withdrawn. The tool was also extended with network delay (D-022). This showed that splitting the prediction exactly at the command `ts` is slightly wrong: the simulator applies a command at its next step for the whole step, so under delay the twin switched the pump `delay` too late. The twin now moves the switch time back to the start of the step in which the command arrived (`switch_time_ms`; step length from `simulation.step_s`). Development evidence, scenario files S0, N1-S0 and N2-S0, seeds 1–20, `--scenario <id> --seeds 1-20` with and without `--raw-switch-time`:
+
+| Network | Mean MAE, aligned switch time | Mean MAE, raw command ts | Largest error, aligned | Largest error, raw |
+|---|---|---|---|---|
+| Normal | 0.78 mm | 0.78 mm | 4.8 mm | 4.8 mm |
+| N1 (200 ± 50 ms, 5 %) | 0.92 mm | 0.99 mm | 5.3 mm | 5.8 mm |
+| N2 (500 ± 150 ms, 10 %) | 1.01 mm | 1.34 mm | 5.8 mm | 10.0 mm |
+
+  Both variants meet the S0 target of D-021; the aligned switch time is kept. The other rows of the evidence table and the seed-42 command lines are unchanged.
 
 ## D-026 – Dashboard: FlowFuse Dashboard 2.0 on Node-RED 5, flow kept in the repository
 
@@ -324,3 +334,48 @@
 
 - **Decision:** Option (b), version 1.38.0, on the official image `nodered/node-red:5.0.9-24` (Node-RED 5.0.9, Node.js 24). `package.json` and `package-lock.json` in `nodered/` pin both packages; the image installs them with `npm ci`, which checks the integrity hash of every package (the npm counterpart of D-017). `nodered/flows.json` is the source of truth: `./nodered` is mounted at `/flows` and `FLOWS=/flows/flows.json`, so a deploy in the editor writes directly into the repository file; runtime files stay in the named volume `nodered-data`. The broker node uses `${MQTT_HOST}` and `${MQTT_PORT}` (D-014). The dashboard only subscribes.
 - **Consequences:** The dashboard is at `http://localhost:1880/dashboard`. The editor has no login and is meant for local development only (security limitation in the report). Threshold values shown in the gauge are copied from `config/tank_params.yaml` and have to be kept in sync manually.
+
+## D-027 – Fault detection in the twin: signature checks in a fixed order, provisional thresholds
+
+- **Context:** Phase 3 adds the alerts of CONTRACT 3.5 and the `health` field of `twin/state`. The twin sees only `tank/telemetry` and `pump/command` (D-004); the leak flow is not measured (D-006). With the Kalman correction of D-025 the residual `z − x⁻` stays at about 5 mm of noise without a fault and grows to a steady offset of about the per-step level error divided by the gain (K ≈ 0.039) during a fault. *(D-026 is the dashboard decision of Role C.)*
+- **Signatures** (development runs, see below):
+
+| Fault | What the twin sees | Residual |
+|---|---|---|
+| Leak (2 L/s) | Level changes 2 mm/s less than predicted, with the pump on or off | Mean −45 to −50 mm |
+| Stuck sensor | Identical readings; the 5 mm noise disappears | About ±0.1 m; the sign depends on the pump state |
+| Pump failure (0 %) | After an ON command the level falls about 4 mm/s instead of rising 6 mm/s | Mean −150 to −180 mm, up to −0.27 m |
+
+- **Alternatives:**
+
+| Option | Description | Advantages | Disadvantages |
+|---|---|---|---|
+| (a) One threshold on the residual | Alert when `\|r\|` exceeds a limit | Simplest | Cannot tell the three faults apart; a stuck sensor and a failed pump also produce a leak alert |
+| (b) CUSUM on the residual [B4] | Accumulate the residual beyond a drift allowance | Fast for small persistent shifts | Still one signal for three faults; two parameters without a direct physical meaning |
+| (c) Signature checks in a fixed order | One check per fault on the signal that only this fault changes; earlier checks suppress later ones | Tells the faults apart; every threshold has a physical meaning; uses the keys reserved in `config/tank_params.yaml` | More rules to test |
+
+- **Decision:** Option (c), implemented in `services/twin/detection.py` without MQTT code, so recorded runs can be replayed offline. Checks for every received telemetry message, in this order:
+  1. **STUCK_SENSOR:** all readings of the last `stuck_window_s` (at least 3) have a variance ≤ `stuck_variance_threshold_m2`. Readings at 0 m or at the tank height are clipped, not stuck, and are excluded.
+  2. **PUMP_FAILURE:** at least `pump_check_window_s` after the pump ON command, the least-squares slope of the measured level since that command is below `pump_slope_tolerance_ratio` × the expected rise `(inflow + pump − nominal outflow) / area` (6 mm/s).
+  3. **LEAK:** the mean residual over `residual_window_s` (at least half of the window received) is below `−leak_residual_threshold_m`. The check waits during the first `pump_check_window_s` after an ON command, when a failed pump looks the same, and keeps an active leak alert meanwhile. It is suppressed while a stuck-sensor or pump-failure alert is active.
+  4. **OVERFLOW / DRY_RUN:** the measured level is at or beyond the safety limits of `config/tank_params.yaml`.
+  5. **TELEMETRY_TIMEOUT:** no telemetry for more than `telemetry_timeout_s`; cleared by the next message.
+  - An alert is raised as soon as its condition holds and cleared with the same `alert_id` after the condition has been absent for `clear_after_s`. When a stuck-sensor or pump-failure alert clears, the twin re-initialises its estimate from the next measurement, because the estimate followed the frozen reading or the wrong pump model during the fault.
+  - `health` is `FAULT` while a LEAK, STUCK_SENSOR or PUMP_FAILURE alert is active, `SUSPECT` while only another alert is active, and `OK` otherwise.
+  - **Prediction only during a stuck sensor:** while a STUCK_SENSOR alert is active, the twin skips the Kalman correction and keeps the model prediction, which uses the outflow reading that a stuck level sensor does not affect. Without this, the estimate followed the frozen reading. In S2 (seeds 1–20) the mean error of `level_est_m` during the fault window fell from 219.2 mm to 1.6 mm (largest error 509.2 mm → 7.1 mm); under N2 from 223.7 mm to 2.6 mm (513.7 mm → 11.7 mm). The control service still uses the measured level (D-009).
+  - **Fixed before the calibration runs (D-016):** the residual, the estimate and the detection logic of this entry are frozen with the pull request that introduces it. Between the calibration and the evaluation runs only the values in the `twin` section of `config/tank_params.yaml` may change, so the calibration data represent the twin that is evaluated.
+- **Provisional values** (`twin` section of `config/tank_params.yaml`): `residual_window_s` 30, `leak_residual_threshold_m` 0.015, `stuck_window_s` 4, `stuck_variance_threshold_m2` 1e-10, `pump_check_window_s` 15, `pump_slope_tolerance_ratio` 0.25, `clear_after_s` 10, `telemetry_timeout_s` 10. They come from development seeds 1–20 only. They are tuned on the calibration runs and frozen before any evaluation run (D-016); the frozen values and their evidence are added to this entry.
+- **Development evidence** (not a reported result; seeds 1–20, which do not overlap with the calibration seeds 101–133 or the evaluation seeds 201–235 of scenario sets v1 and v2; the tool refuses seeds 100–299): `services/twin/dev/closed_loop_eval.py --scenario <id> --seeds 1-20` runs Role A's tank, sensor and fault models, the control service, the twin and the detector in one process with the fault windows and network settings of the scenario files, but with development seeds 1–20 (outside scenario sets v1 and v2). Loss and delay are applied to the telemetry of both the twin and the control service, as in the relay. Detection time is measured from the fault start, for the pump failure from the first ON command in the fault window (D-021).
+
+| Network | S0 alerts | LEAK (mean / max) | STUCK_SENSOR (mean / max) | PUMP_FAILURE (mean / max) | Missed | Other alerts |
+|---|---|---|---|---|---|---|
+| Normal | 0 | 38.0 / 40.0 s | 3.0 / 3.0 s | 15.0 / 15.0 s | 0 of 60 | DRY_RUN in every S3 run |
+| N1 | 0 | 38.2 / 41.2 s | 3.2 / 4.2 s | 16.0 / 16.1 s | 0 of 60 | Same |
+| N2 | 0 | 38.5 / 40.6 s | 3.4 / 4.6 s | 16.0 / 17.1 s | 0 of 60 | Same |
+
+  The DRY_RUN alerts are real threshold violations: with the pump failed, the tank runs dry (D-021 clarification). Each fault alert was raised once per run and cleared after the fault ended.
+- **Consequences:**
+  - All three fault types are detected well inside the D-021 targets in development; the calibration runs add network delay and the seeds of scenario set v1.
+  - The control service still follows the frozen reading during a stuck sensor (D-009); the twin's alert does not change the pump command. A fallback to the twin estimate would change D-009 and needs a team decision.
+  - A stuck sensor at exactly the tank height or at 0 m is not detected (the reading is then indistinguishable from a clipped one); the overflow or dry-run alert covers these cases.
+  - References: [B2] Isermann (2005) for residual-based detection and fault isolation by signatures; [B4] Page (1954) for CUSUM as the rejected alternative (b).

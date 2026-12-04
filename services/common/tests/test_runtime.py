@@ -1,4 +1,5 @@
 import logging
+import threading
 
 import pytest
 from wt_common import runtime
@@ -57,3 +58,21 @@ def test_logging_uses_log_level(monkeypatch):
     finally:
         root.handlers[:], _ = saved
         root.setLevel(saved[1])
+
+
+def test_periodic_action_runs_until_stopped():
+    stopped = threading.Event()
+    calls = []
+    enough = threading.Event()
+
+    def action():
+        calls.append(1)
+        if len(calls) >= 3:
+            enough.set()
+
+    thread = runtime.start_periodic(0.01, action, stopped)
+    assert enough.wait(2)
+    stopped.set()
+    thread.join(2)
+    assert not thread.is_alive()
+    assert len(calls) >= 3

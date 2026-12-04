@@ -16,6 +16,7 @@ import paho.mqtt.client as mqtt
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
 MessageHandler = Callable[[mqtt.Client, str, bytes], None]
+PeriodicAction = Callable[[mqtt.Client], None]
 
 
 @dataclass(frozen=True)
@@ -68,13 +69,32 @@ def configure_logging() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format=LOG_FORMAT)
 
 
+def start_periodic(
+    interval_s: float, action: Callable[[], None], stopped: threading.Event
+) -> threading.Thread:
+    """Call ``action`` every ``interval_s`` seconds in a daemon thread until ``stopped`` is set."""
+
+    def loop() -> None:
+        while not stopped.wait(interval_s):
+            action()
+
+    thread = threading.Thread(target=loop, name="periodic", daemon=True)
+    thread.start()
+    return thread
+
+
 def run_mqtt_service(
     settings: RuntimeSettings,
     subscriptions: Sequence[tuple[str, int]],
     handle_message: MessageHandler,
     log: logging.Logger,
+    periodic: tuple[float, PeriodicAction] | None = None,
 ) -> None:
-    """Connect, subscribe and dispatch messages until stopped or RUN_DURATION_S ends."""
+    """Connect, subscribe and dispatch messages until stopped or RUN_DURATION_S ends.
+
+    ``periodic`` is an optional (interval_s, action) pair; the action gets the client
+    and runs in its own thread, also while no message arrives.
+    """
     host, port = settings.mqtt_host, settings.mqtt_port
     client = mqtt.Client(
         mqtt.CallbackAPIVersion.VERSION2, client_id=settings.client_id
@@ -99,8 +119,11 @@ def run_mqtt_service(
     def on_message(client, userdata, message):
         handle_message(client, message.topic, message.payload)
 
+    stopped = threading.Event()
+
     def stop(signum=None, frame=None):
         log.info("Stopping")
+        stopped.set()
         client.disconnect()
 
     client.on_connect = on_connect
@@ -114,5 +137,10 @@ def run_mqtt_service(
         timer.daemon = True
         timer.start()
 
+    if periodic is not None:
+        interval_s, action = periodic
+        start_periodic(interval_s, lambda: action(client), stopped)
+
     client.connect_async(host, port, keepalive=30)
     client.loop_forever(retry_first_connection=True)
+    stopped.set()
