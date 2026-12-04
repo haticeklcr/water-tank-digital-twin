@@ -72,6 +72,7 @@ services:
       MQTT_HOST: mosquitto
       MQTT_PORT: "1883"
       MQTT_CLIENT_ID: network_impairment
+      RANDOM_SEED: ${RANDOM_SEED:-}
       CONFIG_PATH: /app/config/tank_params.yaml
       LOG_LEVEL: INFO
       STATS_INTERVAL_S: "30"
@@ -91,6 +92,7 @@ services:
       MQTT_HOST: mosquitto
       MQTT_PORT: "1883"
       MQTT_CLIENT_ID: simulator
+      RANDOM_SEED: ${RANDOM_SEED:-}
       CONFIG_PATH: /app/config/tank_params.yaml
       LOG_LEVEL: INFO
     volumes:
