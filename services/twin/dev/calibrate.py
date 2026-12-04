@@ -220,7 +220,7 @@ def run_batch(runs, export_dir, tank_params, detection_params) -> list[RunResult
     return [replay_run(run, export_dir, tank_params, detection_params) for run in runs]
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "batch", help="batch folder in experiments/results, e.g. calibration_normal"
@@ -243,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.sweep:
         print(f"{len(runs)} runs of batch {args.batch} with {base}")
         print_results(run_batch(runs, export_dir, tank_params, base), args.verbose)
-        return 0
+        return
     name, _, values = args.sweep.partition("=")
     parse_overrides([f"{name}=0"], base)
     for value in values.split(","):
@@ -251,8 +251,7 @@ def main(argv: list[str] | None = None) -> int:
         dt.validate(params)
         print(f"{name} = {value}")
         print_results(run_batch(runs, export_dir, tank_params, params), args.verbose)
-    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
