@@ -52,8 +52,13 @@ network:
   loss_pct: 0.0
 
 twin:
-  residual_window_s: TBD
-  leak_residual_threshold_m: TBD
-  stuck_variance_threshold_m2: TBD
-  pump_slope_tolerance_ratio: TBD
-  telemetry_timeout_s: TBD
+  # Fault detection (D-027). Provisional values from development seeds; tuned on
+  # the calibration runs only and frozen before the evaluation runs (D-016).
+  residual_window_s: 30
+  leak_residual_threshold_m: 0.015
+  stuck_window_s: 4
+  stuck_variance_threshold_m2: 1.0e-10
+  pump_check_window_s: 15
+  pump_slope_tolerance_ratio: 0.25
+  clear_after_s: 10
+  telemetry_timeout_s: 10
