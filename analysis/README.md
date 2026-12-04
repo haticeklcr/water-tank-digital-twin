@@ -69,7 +69,7 @@ Output in `experiments/results/<batch>/metrics/`:
 | `metrics_detections.csv` | One row per injected fault: reference time, matched alert, detection time |
 | `metrics_summary.csv` | One row per scenario and network level: aggregates over the runs |
 
-Only the samples with scenario time `t_s` between `WARMUP_S` (5 s) and the scenario `duration_s` are used.
+All metrics use the run window from scenario time `t_s = 0` to the scenario `duration_s`; the state error additionally skips the first `WARMUP_S` (5 s).
 
 | Metric | Definition | Source files |
 |---|---|---|
@@ -77,8 +77,9 @@ Only the samples with scenario time `t_s` between `WARMUP_S` (5 s) and the scena
 | Synchronization lag | `sync_lag_ms` of `twin/state` (`ts` of the twin update minus `telemetry_ts`); mean and nearest-rank p95 | `twin_state` |
 | Message loss | Share of `seq` values on `tank/telemetry/raw` that never arrive on `tank/telemetry` | `tank_telemetry_raw`, `tank_telemetry` |
 | Threshold violations | Number of `overflow` and `dry_run` events in the ground truth (false → true) and their total duration | `tank_groundtruth` |
-| Detection time | First `RAISED` alert of the same type between the reference time and `STOPPED` + `DETECTION_GRACE_S` (30 s), minus the reference time. Reference: `STARTED` in `faults/events` (D-007); for `PUMP_FAILURE` the first pump `ON` command inside the fault window (D-021) | `faults_events`, `alerts`, `pump_command` |
-| False alarms | `RAISED` alerts that do not belong to an injected fault (same type, inside the window above); `OVERFLOW` and `DRY_RUN` alerts count as true if the ground truth shows the same violation within 10 s. Reported as count, per hour, and precision = true alerts / all alerts | `alerts`, `faults_events`, `tank_groundtruth` |
+| Detection time | First `RAISED` alert of the same type while the fault is active (between the reference time and `STOPPED`), minus the reference time. Reference: `STARTED` in `faults/events` (D-007); for `PUMP_FAILURE` the first pump `ON` command inside the fault window (D-021), or `STARTED` if the window contains no `ON` command (column `reference` = `fault_start_no_pump_on`). `detection_from_fault_start_s` is always measured from `STARTED` | `faults_events`, `alerts`, `pump_command` |
+| False alarms and precision | Over the fault alerts `LEAK`, `STUCK_SENSOR` and `PUMP_FAILURE` only (D-021): a fault alert is true if an injected fault of the same type is active, or stopped less than `DETECTION_GRACE_S` (30 s) earlier; otherwise it is a false alarm. Reported as count, per hour, and precision = true fault alerts / fault alerts | `alerts`, `faults_events` |
+| Other alerts | `OVERFLOW` and `DRY_RUN` report real limit violations and are counted separately; `limit_alerts_unconfirmed` counts those without the same violation in the ground truth within 10 s. `TELEMETRY_TIMEOUT` alerts are counted separately. `alerts_raised_all` counts every type (target for S0: 0) | `alerts`, `tank_groundtruth` |
 
 Numbers in the report come only from evaluation batches (D-016); calibration and pilot batches are for development.
 

@@ -34,7 +34,9 @@ WARMUP_S = 5.0
 DETECTION_GRACE_S = 30.0
 LIMIT_MATCH_S = 10.0
 PUMP_FAILURE = "PUMP_FAILURE"
+FAULT_ALERTS = frozenset({"LEAK", "STUCK_SENSOR", PUMP_FAILURE})
 LIMIT_ALERTS = {"OVERFLOW": "overflow", "DRY_RUN": "dry_run"}
+TELEMETRY_TIMEOUT = "TELEMETRY_TIMEOUT"
 
 Row = dict[str, str]
 
@@ -66,10 +68,12 @@ class Detection:
     fault_id: str
     fault_type: str
     reference: str
+    fault_start_t_s: float | None
     reference_t_s: float | None
     alert_t_s: float | None
     detected: bool
     detection_time_s: float | None
+    detection_from_fault_start_s: float | None
 
 
 @dataclass
@@ -95,10 +99,14 @@ class RunMetrics:
     dry_run_s: float
     faults: int
     faults_detected: int
-    alerts_raised: int
+    alerts_raised_all: int
+    fault_alerts_raised: int
     false_alarms: int
     false_alarms_per_h: float
     precision: float | None
+    limit_alerts: int
+    limit_alerts_unconfirmed: int
+    telemetry_timeout_alerts: int
 
 
 # ----- input -----------------------------------------------------------------
@@ -224,8 +232,12 @@ def injected_faults(events: list[Row]) -> list[Fault]:
     return sorted(faults, key=lambda fault: fault.start_ms)
 
 
-def reference_ms(fault: Fault, pump_commands: list[Row]) -> tuple[str, int | None]:
-    """Start of the detection-time measurement (D-021)."""
+def reference_ms(fault: Fault, pump_commands: list[Row]) -> tuple[str, int]:
+    """Start of the detection-time measurement (D-021).
+
+    For a pump failure the reference is the first pump ON command inside the fault window;
+    without such a command (the pump was already on) it falls back to the fault start.
+    """
     if fault.fault_type != PUMP_FAILURE:
         return "fault_start", fault.start_ms
     for row in sorted(pump_commands, key=lambda r: int(r["ts"])):
@@ -233,11 +245,12 @@ def reference_ms(fault: Fault, pump_commands: list[Row]) -> tuple[str, int | Non
         inside = ts >= fault.start_ms and (fault.stop_ms is None or ts <= fault.stop_ms)
         if inside and row.get("command") == "ON":
             return "first_pump_on", ts
-    return "first_pump_on", None
+    return "fault_start_no_pump_on", fault.start_ms
 
 
 def matching_alert(fault: Fault, start_ms: int, raised: list[Row]) -> Row | None:
-    stop_ms = math.inf if fault.stop_ms is None else fault.stop_ms + DETECTION_GRACE_S * 1000
+    """First alert of the fault's type while the fault is active."""
+    stop_ms = math.inf if fault.stop_ms is None else fault.stop_ms
     for row in raised:
         if row["type"] == fault.fault_type and start_ms <= int(row["ts"]) <= stop_ms:
             return row
@@ -251,6 +264,7 @@ def limit_alert_is_true(alert: Row, groundtruth: list[Row]) -> bool:
 
 
 def fault_window_alert(alert: Row, faults: list[Fault]) -> bool:
+    """A fault alert belongs to an injected fault: same type, between STARTED and STOPPED + grace."""
     ts = int(alert["ts"])
     for fault in faults:
         stop_ms = math.inf if fault.stop_ms is None else fault.stop_ms + DETECTION_GRACE_S * 1000
@@ -259,10 +273,10 @@ def fault_window_alert(alert: Row, faults: list[Fault]) -> bool:
     return False
 
 
-def true_alert(alert: Row, faults: list[Fault], groundtruth: list[Row]) -> bool:
-    if alert["type"] in LIMIT_ALERTS:
-        return limit_alert_is_true(alert, groundtruth)
-    return fault_window_alert(alert, faults)
+def seconds_between(start_ms: int | None, end_ms: int | None) -> float | None:
+    if start_ms is None or end_ms is None:
+        return None
+    return round((end_ms - start_ms) / 1000, 3)
 
 
 def t_s_of(ts_ms: int | None, t0_ms: int | None) -> float | None:
@@ -275,7 +289,7 @@ def detections(run: RunInfo, faults: list[Fault], raised: list[Row], pumps: list
     result = []
     for fault in faults:
         reference, start_ms = reference_ms(fault, pumps)
-        alert = matching_alert(fault, start_ms, raised) if start_ms is not None else None
+        alert = matching_alert(fault, start_ms, raised)
         alert_ms = int(alert["ts"]) if alert else None
         result.append(
             Detection(
@@ -286,10 +300,12 @@ def detections(run: RunInfo, faults: list[Fault], raised: list[Row], pumps: list
                 fault_id=fault.fault_id,
                 fault_type=fault.fault_type,
                 reference=reference,
+                fault_start_t_s=t_s_of(fault.start_ms, t0_ms),
                 reference_t_s=t_s_of(start_ms, t0_ms),
                 alert_t_s=t_s_of(alert_ms, t0_ms),
                 detected=alert is not None,
-                detection_time_s=round((alert_ms - start_ms) / 1000, 3) if alert else None,
+                detection_time_s=seconds_between(start_ms, alert_ms),
+                detection_from_fault_start_s=seconds_between(fault.start_ms, alert_ms),
             )
         )
     return result
@@ -306,32 +322,53 @@ def scenario_t0_ms(rows: Iterable[Row]) -> int | None:
     return None
 
 
+@dataclass(frozen=True)
+class AlertCounts:
+    all_raised: int
+    fault_raised: int
+    false_alarms: int
+    limit: int
+    limit_unconfirmed: int
+    telemetry_timeout: int
+
+
+def count_alerts(raised: list[Row], faults: list[Fault], groundtruth: list[Row]) -> AlertCounts:
+    """Alert classes of D-021: fault alerts (precision), limit alerts, communication alerts."""
+    fault_alerts = [a for a in raised if a["type"] in FAULT_ALERTS]
+    limit_alerts = [a for a in raised if a["type"] in LIMIT_ALERTS]
+    return AlertCounts(
+        all_raised=len(raised),
+        fault_raised=len(fault_alerts),
+        false_alarms=sum(not fault_window_alert(a, faults) for a in fault_alerts),
+        limit=len(limit_alerts),
+        limit_unconfirmed=sum(not limit_alert_is_true(a, groundtruth) for a in limit_alerts),
+        telemetry_timeout=sum(a["type"] == TELEMETRY_TIMEOUT for a in raised),
+    )
+
+
 def run_metrics(run: RunInfo, folder: Path) -> tuple[RunMetrics, list[Detection]]:
-    data = {
-        name: read_csv(folder / f"{name}.csv")
-        for name in (
-            "tank_groundtruth",
-            "twin_state",
-            "tank_telemetry_raw",
-            "tank_telemetry",
-            "alerts",
-            "faults_events",
-            "pump_command",
-        )
-    }
-    start_s, end_s = WARMUP_S, run.duration_s
-    truth = in_window(data["tank_groundtruth"], start_s, end_s)
-    twin = in_window(data["twin_state"], start_s, end_s)
-    errors, fault_free = state_errors(truth, twin)
-    lags = [float(row["sync_lag_ms"]) for row in twin if row.get("sync_lag_ms")]
-    raised = [row for row in in_window(data["alerts"], start_s, end_s) if row["state"] == "RAISED"]
+    names = (
+        "tank_groundtruth",
+        "twin_state",
+        "tank_telemetry_raw",
+        "tank_telemetry",
+        "alerts",
+        "faults_events",
+        "pump_command",
+    )
+    data = {name: read_csv(folder / f"{name}.csv") for name in names}
+    window_s = run.duration_s
+    truth_all = in_window(data["tank_groundtruth"], 0.0, window_s)
+    twin_all = in_window(data["twin_state"], 0.0, window_s)
+    errors, fault_free = state_errors(in_window(truth_all, WARMUP_S, window_s), twin_all)
+    lags = [float(row["sync_lag_ms"]) for row in twin_all if row.get("sync_lag_ms")]
+    raised = [row for row in in_window(data["alerts"], 0.0, window_s) if row["state"] == "RAISED"]
     faults = injected_faults(data["faults_events"])
     found = detections(run, faults, raised, data["pump_command"], scenario_t0_ms(data["tank_groundtruth"]))
-    true_alerts = sum(true_alert(alert, faults, truth) for alert in raised)
-    false_alarms = len(raised) - true_alerts
-    window_s = end_s - start_s
-    overflow_events, overflow_s = limit_violations(truth, "overflow")
-    dry_events, dry_s = limit_violations(truth, "dry_run")
+    counts = count_alerts(raised, faults, data["tank_groundtruth"])
+    overflow_events, overflow_s = limit_violations(truth_all, "overflow")
+    dry_events, dry_s = limit_violations(truth_all, "dry_run")
+    true_fault_alerts = counts.fault_raised - counts.false_alarms
     metrics = RunMetrics(
         run_id=run.run_id,
         scenario_id=run.scenario_id,
@@ -347,19 +384,21 @@ def run_metrics(run: RunInfo, folder: Path) -> tuple[RunMetrics, list[Detection]
         state_error_max_fault_free_m=max(fault_free, default=None),
         sync_lag_mean_ms=mean(lags),
         sync_lag_p95_ms=percentile(lags, 0.95),
-        message_loss_pct=message_loss_pct(
-            in_window(data["tank_telemetry_raw"], start_s, end_s), data["tank_telemetry"]
-        ),
+        message_loss_pct=message_loss_pct(in_window(data["tank_telemetry_raw"], 0.0, window_s), data["tank_telemetry"]),
         overflow_events=overflow_events,
         overflow_s=overflow_s,
         dry_run_events=dry_events,
         dry_run_s=dry_s,
         faults=len(faults),
         faults_detected=sum(d.detected for d in found),
-        alerts_raised=len(raised),
-        false_alarms=false_alarms,
-        false_alarms_per_h=false_alarms / (window_s / 3600) if window_s > 0 else 0.0,
-        precision=true_alerts / len(raised) if raised else None,
+        alerts_raised_all=counts.all_raised,
+        fault_alerts_raised=counts.fault_raised,
+        false_alarms=counts.false_alarms,
+        false_alarms_per_h=counts.false_alarms / (window_s / 3600) if window_s > 0 else 0.0,
+        precision=true_fault_alerts / counts.fault_raised if counts.fault_raised else None,
+        limit_alerts=counts.limit,
+        limit_alerts_unconfirmed=counts.limit_unconfirmed,
+        telemetry_timeout_alerts=counts.telemetry_timeout,
     )
     return metrics, found
 
@@ -367,45 +406,54 @@ def run_metrics(run: RunInfo, folder: Path) -> tuple[RunMetrics, list[Detection]
 # ----- summary ---------------------------------------------------------------
 
 
+def _values(members: list[RunMetrics], name: str) -> list[float]:
+    return [getattr(run, name) for run in members if getattr(run, name) is not None]
+
+
+def _total(members: list[RunMetrics], name: str) -> int:
+    return sum(getattr(run, name) for run in members)
+
+
+def summary_row(scenario_id: str, level: str, members: list[RunMetrics], found: list[Detection]) -> dict:
+    ids = {run.run_id for run in members}
+    mine = [d for d in found if d.run_id in ids]
+    times = [d.detection_time_s for d in mine if d.detection_time_s is not None]
+    from_start = [d.detection_from_fault_start_s for d in mine if d.detection_from_fault_start_s is not None]
+    hours = sum(run.window_s for run in members) / 3600
+    fault_alerts, false_alarms = _total(members, "fault_alerts_raised"), _total(members, "false_alarms")
+    return {
+        "scenario_id": scenario_id,
+        "level": level,
+        "runs": len(members),
+        "state_error_mae_m": mean(_values(members, "state_error_mae_m")),
+        "state_error_max_m": max(_values(members, "state_error_max_m"), default=None),
+        "sync_lag_mean_ms": mean(_values(members, "sync_lag_mean_ms")),
+        "sync_lag_p95_ms_max": max(_values(members, "sync_lag_p95_ms"), default=None),
+        "message_loss_pct": mean(_values(members, "message_loss_pct")),
+        "threshold_violation_events": _total(members, "overflow_events") + _total(members, "dry_run_events"),
+        "threshold_violation_s": sum(run.overflow_s + run.dry_run_s for run in members),
+        "faults": _total(members, "faults"),
+        "faults_detected": _total(members, "faults_detected"),
+        "detection_time_mean_s": mean(times),
+        "detection_time_max_s": max(times, default=None),
+        "detection_from_fault_start_mean_s": mean(from_start),
+        "detection_from_fault_start_max_s": max(from_start, default=None),
+        "alerts_raised_all": _total(members, "alerts_raised_all"),
+        "fault_alerts_raised": fault_alerts,
+        "false_alarms": false_alarms,
+        "false_alarms_per_h": false_alarms / hours if hours else 0.0,
+        "precision": (fault_alerts - false_alarms) / fault_alerts if fault_alerts else None,
+        "limit_alerts": _total(members, "limit_alerts"),
+        "limit_alerts_unconfirmed": _total(members, "limit_alerts_unconfirmed"),
+        "telemetry_timeout_alerts": _total(members, "telemetry_timeout_alerts"),
+    }
+
+
 def summarize(runs: list[RunMetrics], found: list[Detection]) -> list[dict[str, object]]:
     groups: dict[tuple[str, str], list[RunMetrics]] = defaultdict(list)
     for run in runs:
         groups[(run.scenario_id, run.level)].append(run)
-    rows = []
-    for (scenario_id, level), members in sorted(groups.items()):
-        ids = {run.run_id for run in members}
-        times = [d.detection_time_s for d in found if d.run_id in ids and d.detection_time_s is not None]
-        faults = sum(run.faults for run in members)
-        hours = sum(run.window_s for run in members) / 3600
-        raised = sum(run.alerts_raised for run in members)
-        false_alarms = sum(run.false_alarms for run in members)
-        rows.append(
-            {
-                "scenario_id": scenario_id,
-                "level": level,
-                "runs": len(members),
-                "state_error_mae_m": mean([r.state_error_mae_m for r in members if r.state_error_mae_m is not None]),
-                "state_error_max_m": max(
-                    (r.state_error_max_m for r in members if r.state_error_max_m is not None), default=None
-                ),
-                "sync_lag_mean_ms": mean([r.sync_lag_mean_ms for r in members if r.sync_lag_mean_ms is not None]),
-                "sync_lag_p95_ms_max": max(
-                    (r.sync_lag_p95_ms for r in members if r.sync_lag_p95_ms is not None), default=None
-                ),
-                "message_loss_pct": mean([r.message_loss_pct for r in members if r.message_loss_pct is not None]),
-                "threshold_violation_events": sum(r.overflow_events + r.dry_run_events for r in members),
-                "threshold_violation_s": sum(r.overflow_s + r.dry_run_s for r in members),
-                "faults": faults,
-                "faults_detected": sum(run.faults_detected for run in members),
-                "detection_time_mean_s": mean(times),
-                "detection_time_max_s": max(times, default=None),
-                "alerts_raised": raised,
-                "false_alarms": false_alarms,
-                "false_alarms_per_h": false_alarms / hours if hours else 0.0,
-                "precision": (raised - false_alarms) / raised if raised else None,
-            }
-        )
-    return rows
+    return [summary_row(scenario, level, members, found) for (scenario, level), members in sorted(groups.items())]
 
 
 # ----- output ----------------------------------------------------------------
@@ -465,7 +513,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"{row['scenario_id']} {row['level']}: runs={row['runs']} "
             f"MAE={fmt(row['state_error_mae_m'])} m, detected {row['faults_detected']}/{row['faults']}, "
-            f"false alarms={row['false_alarms']}"
+            f"false alarms={row['false_alarms']}, all alerts={row['alerts_raised_all']}"
         )
     print(f"Metrics written to {out}")
     return 0

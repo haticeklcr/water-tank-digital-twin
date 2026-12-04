@@ -100,36 +100,63 @@ def test_pump_failure_reference_is_first_on_inside_fault_window():
     fault = mt.Fault("f2", "PUMP_FAILURE", T0 + 30_000, T0 + 90_000)
     commands = [pump(10, "ON"), pump(40, "OFF"), pump(55, "ON"), pump(70, "ON")]
     assert mt.reference_ms(fault, commands) == ("first_pump_on", T0 + 55_000)
-    assert mt.reference_ms(fault, [pump(10, "ON")]) == ("first_pump_on", None)
+    assert mt.reference_ms(fault, [pump(10, "ON")]) == ("fault_start_no_pump_on", T0 + 30_000)
     leak = mt.Fault("f1", "LEAK", T0 + 30_000, None)
     assert mt.reference_ms(leak, commands) == ("fault_start", T0 + 30_000)
 
 
 def test_detection_matches_first_alert_of_same_type_in_window():
     faults = [mt.Fault("f1", "LEAK", T0 + 30_000, T0 + 60_000)]
-    raised = [alert(20, "LEAK"), alert(35, "STUCK_SENSOR"), alert(67, "LEAK")]
+    raised = [alert(20, "LEAK"), alert(35, "STUCK_SENSOR"), alert(47, "LEAK"), alert(55, "LEAK")]
     [found] = mt.detections(RUN, faults, raised, [], T0)
     assert found.detected
-    assert found.detection_time_s == pytest.approx(37.0)
-    assert (found.reference_t_s, found.alert_t_s) == (30.0, 67.0)
+    assert found.detection_time_s == pytest.approx(17.0)
+    assert (found.reference_t_s, found.alert_t_s) == (30.0, 47.0)
 
 
-def test_alert_after_grace_period_is_not_a_detection():
+def test_alert_after_stopped_is_not_a_detection_but_not_a_false_alarm_within_grace():
     faults = [mt.Fault("f1", "LEAK", T0 + 30_000, T0 + 60_000)]
-    late = 60 + mt.DETECTION_GRACE_S + 1
-    [found] = mt.detections(RUN, faults, [alert(late, "LEAK")], [], T0)
+    late = [alert(65, "LEAK")]
+    [found] = mt.detections(RUN, faults, late, [], T0)
     assert not found.detected
     assert found.detection_time_s is None
+    assert mt.count_alerts(late, faults, []).false_alarms == 0
+    too_late = [alert(60 + mt.DETECTION_GRACE_S + 1, "LEAK")]
+    assert mt.count_alerts(too_late, faults, []).false_alarms == 1
 
 
-def test_true_alerts_and_false_alarms():
+def test_pump_failure_reports_time_from_first_on_and_from_fault_start():
+    faults = [mt.Fault("f2", "PUMP_FAILURE", T0 + 30_000, T0 + 120_000)]
+    [found] = mt.detections(RUN, faults, [alert(80, "PUMP_FAILURE")], [pump(50, "ON")], T0)
+    assert (found.reference, found.fault_start_t_s, found.reference_t_s) == ("first_pump_on", 30.0, 50.0)
+    assert found.detection_time_s == pytest.approx(30.0)
+    assert found.detection_from_fault_start_s == pytest.approx(50.0)
+
+
+def test_pump_failure_without_on_command_is_measured_from_fault_start():
+    faults = [mt.Fault("f2", "PUMP_FAILURE", T0 + 30_000, T0 + 120_000)]
+    [found] = mt.detections(RUN, faults, [alert(70, "PUMP_FAILURE")], [pump(10, "ON")], T0)
+    assert found.reference == "fault_start_no_pump_on"
+    assert found.detected
+    assert found.detection_time_s == pytest.approx(40.0)
+
+
+def test_alert_classes_follow_d021():
     faults = [mt.Fault("f1", "LEAK", T0 + 30_000, T0 + 60_000)]
     gt = [truth(50, 1.85, 50, overflow=True)]
-    assert mt.true_alert(alert(40, "LEAK"), faults, gt)
-    assert not mt.true_alert(alert(10, "LEAK"), faults, gt)
-    assert not mt.true_alert(alert(40, "STUCK_SENSOR"), faults, gt)
-    assert mt.true_alert(alert(55, "OVERFLOW"), faults, gt)
-    assert not mt.true_alert(alert(80, "OVERFLOW"), faults, gt)
+    raised = [
+        alert(40, "LEAK"),
+        alert(10, "LEAK"),
+        alert(40, "STUCK_SENSOR"),
+        alert(55, "OVERFLOW"),
+        alert(80, "OVERFLOW"),
+        alert(90, "TELEMETRY_TIMEOUT"),
+    ]
+    counts = mt.count_alerts(raised, faults, gt)
+    assert counts.all_raised == 6
+    assert (counts.fault_raised, counts.false_alarms) == (3, 2)
+    assert (counts.limit, counts.limit_unconfirmed) == (2, 1)
+    assert counts.telemetry_timeout == 1
 
 
 def make_batch(tmp_path: Path) -> Path:
@@ -147,7 +174,10 @@ def make_batch(tmp_path: Path) -> Path:
     write(export / "tank_telemetry_raw.csv", [{**at(t), "seq": str(t)} for t in range(0, 101)])
     write(export / "tank_telemetry.csv", [{**at(t), "seq": str(t)} for t in range(0, 101) if t != 50])
     write(export / "faults_events.csv", [event(30, "STARTED"), event(60, "STOPPED")])
-    write(export / "alerts.csv", [alert(45, "LEAK"), alert(70, "LEAK", "CLEARED"), alert(90, "STUCK_SENSOR")])
+    write(
+        export / "alerts.csv",
+        [alert(2, "TELEMETRY_TIMEOUT"), alert(45, "LEAK"), alert(70, "LEAK", "CLEARED"), alert(90, "STUCK_SENSOR")],
+    )
     write(export / "pump_command.csv", [pump(10, "ON")])
     return folder
 
@@ -157,12 +187,15 @@ def test_batch_end_to_end(tmp_path):
     runs, found, summary = mt.compute_batch(folder)
     [run] = runs
     assert run.run_id == RUN.run_id
-    assert run.window_s == pytest.approx(95.0)
+    assert run.window_s == pytest.approx(100.0)
+    assert run.samples == 96
     assert run.state_error_mae_m == pytest.approx(0.002)
-    assert run.message_loss_pct == pytest.approx(100 / 96)
-    assert (run.faults, run.faults_detected, run.alerts_raised, run.false_alarms) == (1, 1, 2, 1)
+    assert run.message_loss_pct == pytest.approx(100 / 101)
+    assert (run.faults, run.faults_detected) == (1, 1)
+    assert (run.alerts_raised_all, run.fault_alerts_raised, run.false_alarms) == (3, 2, 1)
+    assert run.telemetry_timeout_alerts == 1
     assert run.precision == pytest.approx(0.5)
-    assert run.false_alarms_per_h == pytest.approx(1 / (95 / 3600))
+    assert run.false_alarms_per_h == pytest.approx(1 / (100 / 3600))
     assert found[0].detection_time_s == pytest.approx(15.0)
     assert summary[0]["faults_detected"] == 1
     out = mt.write_batch(folder, runs, found, summary)
