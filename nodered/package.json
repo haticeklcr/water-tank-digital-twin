@@ -1,0 +1,16 @@
+{
+    "name": "water-tank-node-red",
+    "version": "1.0.0",
+    "description": "Node-RED runtime with FlowFuse Dashboard for the N22 water tank digital twin",
+    "private": true,
+    "scripts": {
+        "start": "node $NODE_OPTIONS node_modules/node-red/red.js $FLOWS"
+    },
+    "dependencies": {
+        "node-red": "5.0.9",
+        "@flowfuse/node-red-dashboard": "1.38.0"
+    },
+    "engines": {
+        "node": ">=22.9"
+    }
+}

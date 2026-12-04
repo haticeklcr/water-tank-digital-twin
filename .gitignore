@@ -231,6 +231,9 @@ mosquitto/data/
 mosquitto/log/
 influxdb/
 nodered/data/
+nodered/.flows.json.backup
+nodered/flows_cred.json
+nodered/node_modules/
 .vscode/
 .idea/
 Thumbs.db

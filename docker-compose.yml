@@ -72,6 +72,7 @@ services:
       MQTT_HOST: mosquitto
       MQTT_PORT: "1883"
       MQTT_CLIENT_ID: network_impairment
+      RANDOM_SEED: ${RANDOM_SEED:-}
       CONFIG_PATH: /app/config/tank_params.yaml
       LOG_LEVEL: INFO
       STATS_INTERVAL_S: "30"
@@ -91,6 +92,7 @@ services:
       MQTT_HOST: mosquitto
       MQTT_PORT: "1883"
       MQTT_CLIENT_ID: simulator
+      RANDOM_SEED: ${RANDOM_SEED:-}
       CONFIG_PATH: /app/config/tank_params.yaml
       LOG_LEVEL: INFO
     volumes:
@@ -147,6 +149,24 @@ services:
     networks:
       - iot-net
 
+  nodered:
+    build: ./nodered
+    container_name: wt-nodered
+    restart: unless-stopped
+    ports:
+      - "${NODERED_PORT:-1880}:1880"
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+    volumes:
+      - ./nodered:/flows
+      - nodered-data:/data
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - iot-net
+
   fault_injection:
     build: ./services/fault_injection
     profiles:
@@ -169,6 +189,7 @@ volumes:
   mosquitto-data:
   influxdb-data:
   influxdb-config:
+  nodered-data:
 
 networks:
   iot-net:
