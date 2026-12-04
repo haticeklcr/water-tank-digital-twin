@@ -4,7 +4,7 @@
 
 Mirrors the tank with its own model and compares the model with every telemetry message. It uses only `tank/telemetry`, `pump/command` and the nominal parameters in `config/tank_params.yaml`; it never reads `tank/groundtruth` (CONTRACT.md Section 4).
 
-## Model and correction (D-024)
+## Model and correction (D-025)
 
 For each telemetry message `k` the twin predicts the level from its last estimate with an explicit Euler step of the mass balance, then corrects the prediction with a scalar Kalman filter:
 

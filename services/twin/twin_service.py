@@ -172,7 +172,7 @@ def predict_level(
 class TwinService:
     """Keeps the twin state and turns telemetry into twin/state messages.
 
-    The level estimate is corrected with a scalar Kalman filter (D-024): the
+    The level estimate is corrected with a scalar Kalman filter (D-025): the
     prediction variance grows with the elapsed time, the measurement variance
     is the sensor noise, and the gain follows from both.
     """
