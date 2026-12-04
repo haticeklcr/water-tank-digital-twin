@@ -156,7 +156,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 - **References added:** 0 / 3
 
 ### Role C – Infrastructure, Data & Visualization (Ceyda)
-- **Current phase / step:** Phase 1 · Step 1.4 (Node-RED dashboard); next Phase 1 integration test and the per-run CSV export
+- **Current phase / step:** Phase 5 · per-run CSV export for the calibration batch; Phase 1 closure pending the team integration test
 - **Done:**
   - Phase 0 pull request #1 reviewed and approved; ownership of infrastructure files taken over (D-001)
   - InfluxDB 2.7 added to `docker-compose.yml` with healthcheck and `.env`-based setup (D-018)
@@ -166,8 +166,10 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - `simulator`, `network_impairment` and `fault_injection` (profile `experiment`) added to `docker-compose.yml` (D-015); `twin` and `control` added from the Role B snippets; simulator waits for a healthy relay
   - PR #7 and PR #8 merged (compose integration; `mock_publisher` SonarCloud fixes)
   - Node-RED dashboard (`nodered/`, D-026): live level chart with twin estimate, level gauge, pump state, residual, synchronization lag, twin health
+  - PR #15 merged (dashboard, `RANDOM_SEED`)
+  - `analysis/export_runs.py`: per-run CSV export from InfluxDB by the runner manifest, one file per topic with scenario time `t_s`; 13 unit tests
   - `RANDOM_SEED` passed to `simulator` and `network_impairment` for the experiment runner (open issue 13); D-024 accepted by C
-- **Next:** per-run CSV export from InfluxDB by the runner manifest (`analysis/export_runs.py`, requested by A and B); pilot run S1 with A; Phase 1 integration test; `ruff.toml`; state error and threshold violation script for Phase 2
+- **Next:** export test on a local pilot run; export of the calibration batch for B; metric scripts (state error, threshold violations, detection time, false alarms, synchronization lag, message loss) on the exported CSV files; Phase 1 integration test; `ruff.toml`
 - **Blocked by:** None
 - **References added:** 0 / 3
 
