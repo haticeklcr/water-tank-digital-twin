@@ -99,7 +99,7 @@ services:
       mosquitto:
         condition: service_healthy
       network_impairment:
-        condition: service_started
+        condition: service_healthy
       influx_writer:
         condition: service_started
     networks:
