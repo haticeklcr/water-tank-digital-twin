@@ -143,13 +143,15 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 - **References added:** 0 / 3
 
 ### Role C – Infrastructure, Data & Visualization (Ceyda)
-- **Current phase / step:** Phase 1 · Step 1.2 (InfluxDB storage) done; next Step 1.3
+- **Current phase / step:** Phase 1 · Step 1.3 (compose integration of Role A services); next Step 1.4 (Node-RED)
 - **Done:**
   - Phase 0 pull request #1 reviewed and approved; ownership of infrastructure files taken over (D-001)
   - InfluxDB 2.7 added to `docker-compose.yml` with healthcheck and `.env`-based setup (D-018)
   - `services/influx_writer/`: stores all nine contract topics, including `tank/telemetry/raw`; unit tests, hash-locked image (D-017), data model recorded (D-019)
   - D-014 and D-017 accepted
-- **Next:** add `simulator`, `network_impairment` and `fault_injection` to `docker-compose.yml`; Node-RED live level dashboard; `ruff.toml`; state error and threshold violation script for Phase 2
+  - PR #5 merged (InfluxDB, `influx_writer`, D-018, D-019); SonarCloud findings fixed (D-020)
+  - `simulator`, `network_impairment` and `fault_injection` (profile `experiment`) added to `docker-compose.yml` (D-015); `twin` and `control` added from the Role B snippets; simulator waits for a healthy relay
+- **Next:** Node-RED live level dashboard; `ruff.toml`; state error and threshold violation script for Phase 2
 - **Blocked by:** None
 - **References added:** 0 / 3
 
