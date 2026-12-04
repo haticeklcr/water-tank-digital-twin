@@ -1,13 +1,12 @@
 """Export the InfluxDB data of each experiment run to one CSV file per topic.
 
-Reads a manifest written by the experiment runner (D-024), selects the runs with
-status "ok" and writes, for every run and measurement, the points inside the run
-window [start_ms, end_ms] to experiments/results/<batch>/export/<run_id>/<measurement>.csv.
+Reads the manifest of a batch written by the experiment runner (D-024), selects the
+runs with status "ok" and writes, for every run and measurement, the points inside the
+run window [start_ms, end_ms] to experiments/results/<batch>/export/<run_id>/<measurement>.csv.
 
 Examples:
-    python analysis/export_runs.py experiments/results/pilot/manifest.csv
-    python analysis/export_runs.py experiments/results/calibration_normal/manifest.csv \
-        --measurements twin_state tank_telemetry pump_command faults_events
+    python analysis/export_runs.py pilot
+    python analysis/export_runs.py calibration_normal --measurements twin_state tank_telemetry pump_command
 """
 
 from __future__ import annotations
@@ -15,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import os
+import re
 import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -24,6 +24,10 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ENV_FILE = REPO_ROOT / ".env"
+RESULTS_DIR = REPO_ROOT / "experiments" / "results"
+MANIFEST_NAME = "manifest.csv"
+EXPORT_DIR_NAME = "export"
+RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 MEASUREMENTS = (
     "tank_telemetry_raw",
@@ -100,7 +104,19 @@ def influx_settings(env: Mapping[str, str], env_file: Mapping[str, str]) -> Infl
     return settings
 
 
+def batch_dir(name: str, results_dir: Path = RESULTS_DIR) -> Path:
+    """Return the folder of an existing batch in experiments/results."""
+    batches = sorted(entry for entry in results_dir.iterdir() if entry.is_dir()) if results_dir.is_dir() else []
+    for entry in batches:
+        if entry.name == name:
+            return entry
+    known = ", ".join(entry.name for entry in batches) or "none"
+    raise ValueError(f"No batch '{name}' in {results_dir} (found: {known})")
+
+
 def _parse_run(row: Mapping[str, str], line_no: int) -> Run:
+    if not RUN_ID_PATTERN.fullmatch(row["run_id"]):
+        raise ValueError(f"manifest line {line_no}: invalid run_id '{row['run_id']}'")
     try:
         start_ms, end_ms = int(row["start_ms"]), int(row["end_ms"])
     except ValueError as exc:
@@ -222,8 +238,7 @@ def export_runs(
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Export InfluxDB data per experiment run to CSV files.")
-    parser.add_argument("manifest", type=Path, help="manifest.csv written by the experiment runner")
-    parser.add_argument("--out", type=Path, help="Output folder (default: <manifest folder>/export)")
+    parser.add_argument("batch", help="Batch name, i.e. a folder in experiments/results with a manifest.csv")
     parser.add_argument(
         "--measurements",
         nargs="+",
@@ -239,14 +254,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
         settings = influx_settings(os.environ, read_env_file(ENV_FILE))
-        runs = read_runs(args.manifest, args.run_id)
+        folder = batch_dir(args.batch)
+        runs = read_runs(folder / MANIFEST_NAME, args.run_id)
     except (OSError, ValueError) as exc:
         print(f"ERROR: {exc}")
         return 1
     if not runs:
-        print(f"No runs with status {STATUS_OK} in {args.manifest}")
+        print(f"No runs with status {STATUS_OK} in batch {folder.name}")
         return 1
-    out_dir = args.out or args.manifest.parent / "export"
+    out_dir = folder / EXPORT_DIR_NAME
 
     from influxdb_client import InfluxDBClient
     from influxdb_client.rest import ApiException

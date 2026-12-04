@@ -14,16 +14,17 @@ From the repository root, with the stack's InfluxDB running:
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -r analysis\requirements.txt
-.venv\Scripts\python.exe analysis\export_runs.py experiments\results\pilot\manifest.csv
-.venv\Scripts\python.exe analysis\export_runs.py experiments\results\calibration_normal\manifest.csv --measurements twin_state tank_telemetry pump_command faults_events
+.venv\Scripts\python.exe analysis\export_runs.py pilot
+.venv\Scripts\python.exe analysis\export_runs.py calibration_normal --measurements twin_state tank_telemetry pump_command faults_events
 ```
 
 | Option | Meaning |
 |---|---|
-| `manifest` | `manifest.csv` of a batch |
-| `--out <folder>` | Output folder (default: `export/` next to the manifest) |
+| `batch` | Name of a batch folder in `experiments/results/` (the runner's `--batch`, e.g. `pilot`, `calibration_normal`); its `manifest.csv` is read and the files are written to its `export/` folder |
 | `--measurements ...` | Only these measurements (default: all nine) |
 | `--run-id ...` | Only these runs |
+
+Only batch folders that exist in `experiments/results/` are accepted, and run IDs must consist of letters, digits, `_`, `.` and `-`, so the tool cannot read or write outside that folder.
 
 InfluxDB access comes from `.env` (`INFLUX_PORT`, `INFLUX_TOKEN`, `INFLUX_ORG`, `INFLUX_BUCKET`); environment variables of the same name, and `INFLUX_URL`, take precedence.
 

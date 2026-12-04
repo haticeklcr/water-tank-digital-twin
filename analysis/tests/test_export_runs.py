@@ -161,3 +161,28 @@ def test_read_env_file_ignores_comments(tmp_path):
     path.write_text("# comment\nINFLUX_ORG=n22\n\nINFLUX_TOKEN = abc\n", encoding="utf-8")
     assert ex.read_env_file(path) == {"INFLUX_ORG": "n22", "INFLUX_TOKEN": "abc"}
     assert ex.read_env_file(tmp_path / "missing") == {}
+
+
+def test_batch_dir_finds_existing_batch(tmp_path):
+    (tmp_path / "pilot").mkdir()
+    (tmp_path / "calibration_normal").mkdir()
+    assert ex.batch_dir("pilot", tmp_path) == tmp_path / "pilot"
+
+
+@pytest.mark.parametrize("name", ["missing", "..", "../pilot", "pilot/.."])
+def test_batch_dir_rejects_unknown_names(tmp_path, name):
+    (tmp_path / "pilot").mkdir()
+    with pytest.raises(ValueError, match="No batch"):
+        ex.batch_dir(name, tmp_path)
+
+
+def test_batch_dir_without_results_folder(tmp_path):
+    with pytest.raises(ValueError, match="found: none"):
+        ex.batch_dir("pilot", tmp_path / "results")
+
+
+@pytest.mark.parametrize("run_id", ["../evil", "a/b", "", ".hidden", "a b"])
+def test_read_runs_rejects_unsafe_run_ids(tmp_path, run_id):
+    path = manifest(tmp_path, [row(run_id, 1, 2)])
+    with pytest.raises(ValueError, match="run_id"):
+        ex.read_runs(path)
