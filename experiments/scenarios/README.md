@@ -1,6 +1,6 @@
 # Experiment Scenarios
 
-**Owner:** Role A · **Status:** v1 frozen on 2026-11-30 (D-016); v2 proposed on 2026-11-30 (D-023) · **Format version:** 0.1
+**Owner:** Role A · **Status:** v1 frozen on 2026-11-30 (D-016); v2 accepted on 2026-12-04 (D-023) · **Format version:** 0.1
 
 Each scenario is a YAML file that the `fault_injection` service replays. Time `0` is the moment the scenario starts. The `seeds` select the random behaviour of the simulator (outflow variation and sensor noise), so each seed produces a different but reproducible run.
 
@@ -22,7 +22,7 @@ Every v1 scenario is repeated at two network levels. Only the `network` block an
 | N1 | 200 ms | ±50 ms | 5 % | N1-S0 … N1-S3 | `n1_s0_baseline.yaml` … `n1_s3_pump_failure.yaml` |
 | N2 | 500 ms | ±150 ms | 10 % | N2-S0 … N2-S3 | `n2_s0_baseline.yaml` … `n2_s3_pump_failure.yaml` |
 
-Evaluation runs take about 6.4 h per network level (5 seeds × 4600 s).
+Evaluation runs take about 6.4 h per network level (5 seeds × 4600 s). The runs are executed with `experiments/runner/` (D-024).
 
 ## Seeds: calibration versus evaluation
 

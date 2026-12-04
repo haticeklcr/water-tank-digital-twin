@@ -15,7 +15,7 @@
 | 2 | Tank model, twin prediction, hysteresis control | A, B | In progress | |
 | 3 | Fault injection and detection | A, B | In progress | |
 | 4 | Network degradation (delay, loss) | A, C | Done | 2026-12-04 |
-| 5 | Experiments, metrics, plots | C (lead), all | Not started | |
+| 5 | Experiments, metrics, plots | C (lead), all | In progress | |
 | 6 | Report, presentation, demo | All | Not started | |
 
 ### Phase 0 – Definition of Done
@@ -54,7 +54,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | P7 | InfluxDB storage of telemetry, twin state and alerts | In progress | InfluxDB 2.7 and `services/influx_writer/` storing every contract topic (PR #5, D-018, D-019) |
 | P8 | Node-RED dashboard: level, pump state, twin deviation, alerts | Not started | |
 | P9 | Automatic detection of leak, stuck sensor and pump failure | Not started | |
-| P10 | Experiments under normal and degraded network conditions | In progress | Scenario set v1 S0–S3 (D-016, PR #4) and network set v2 N1-S0 … N2-S3 with paired seeds (D-023); runs in Phase 5 |
+| P10 | Experiments under normal and degraded network conditions | In progress | Scenario set v1 S0–S3 (D-016, PR #4) and network set v2 N1-S0 … N2-S3 with paired seeds (D-023); experiment runner with seed check and run manifest (`experiments/runner/`, D-024) |
 | P11 | Metric: state error between tank and twin | In progress | Ground truth on `tank/groundtruth` (D-004, PR #3); target in D-021; twin side: Role B |
 | P12 | Metric: synchronization lag | In progress | `sync_lag_ms` in `twin/state` (PR #6); relay delay validated (D-022); end-to-end twin lag: normal network p95 3 ms, N1 mean 203.8 ms, p95 247 ms (D-022, 2026-12-04); evaluation runs in Phase 5 |
 | P13 | Metric: threshold violations (overflow, dry-run) | In progress | `overflow` and `dry_run` flags in `tank/groundtruth` (PR #3) |
@@ -78,10 +78,10 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | Problem Definition and Objectives | 10 | In progress | Measurable objectives accepted (D-021) |
 | Literature and Technical Background | 15 | In progress | `report/references.bib`: 7 verified entries, all from Role A (5 cited, 2 backup); B and C pending (open issue 10) |
 | System Design and Methodology | 20 | In progress | `CONTRACT.md`, `DECISIONS.md`, tank model in `services/simulator/simulator/model.py`, `experiments/scenarios/README.md` |
-| Implementation or Reproduction | 25 | In progress | PR #1–#9 merged; all services in `docker-compose.yml`; unit tests: simulator 58, relay 41, fault injection 51, influx_writer 34, control 30, twin 24; 12/12 scenario files valid |
+| Implementation or Reproduction | 25 | In progress | PR #1–#10 merged; all services in `docker-compose.yml`; unit tests: simulator 58, relay 41, fault injection 51, experiment runner 28, influx_writer 34, control 30, twin 24; 12/12 scenario files valid |
 | Experimental Evaluation | 15 | In progress | Scenario sets v1 and v2 with separate calibration and evaluation seeds (D-016, D-023); relay validated live against fixed criteria (D-022); end-to-end check under N1 (D-022) |
 | Originality and Technical Contribution | 10 | In progress | Own tank model, fault injection pipeline and network impairment relay; twin model: Role B |
-| Final Presentation and Teamwork | 5 | In progress | Git history, pull request reviews (PR #1–#9), decisions accepted by the team, this file |
+| Final Presentation and Teamwork | 5 | In progress | Git history, pull request reviews (PR #1–#10), decisions accepted by the team, this file |
 
 ---
 
@@ -99,15 +99,16 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | 8 | Agree on a state error target for the twin (Phase 2 DoD; proposal: MAE < 1 cm, max < 3 cm) | B | Closed (agreed by B in the PR #4 review for S0: MAE < 1 cm, max < 3 cm of `\|h_true − level_est_m\|`; B records the decision in her pull request) |
 | 9 | Agree on measurable objectives: detection time per fault type, detection rate, false alarm rate, synchronization lag (proposal: D-021); fix them before any evaluation run | A, B | Closed (D-021 accepted on 2026-12-04) |
 | 10 | Literature: at least 3 verified references per member, 8–10 in total (current: A 5 + 2 backup, B 0, C 0) | B, C | Open |
-| 11 | Experiment runner: each run must start the simulator and the relay with the run seed (`RANDOM_SEED`) before the scenario is replayed; `fault_injection` only logs the seeds (raised by B in the PR #4 review). The evaluation runs exceed 13 h in total, so the runner must work unattended (C, 2026-12-04) | A, C | Open (Phase 5) |
+| 11 | Experiment runner: each run must start the simulator and the relay with the run seed (`RANDOM_SEED`) before the scenario is replayed; `fault_injection` only logs the seeds (raised by B in the PR #4 review). The evaluation runs exceed 13 h in total, so the runner must work unattended (C, 2026-12-04) | A, C | In progress (runner in `experiments/runner/`, D-024; waits for issue 13 and the pilot run) |
 | 12 | Accept D-021 (B), D-022 (C) and D-023 (A, B, C; amends D-016) | B, C | Closed (accepted on 2026-12-04) |
+| 13 | Pass `RANDOM_SEED: ${RANDOM_SEED:-}` to `simulator` and `network_impairment` in `docker-compose.yml`, and accept D-024 | C | Open |
 
 ---
 
 ## 4. Role Sections
 
 ### Role A – Simulation & Fault (Hatice Kılıçer)
-- **Current phase / step:** Phase 4 closed on 2026-12-04; next Phase 5 (experiment runner)
+- **Current phase / step:** Phase 5 · Step 5.1 (experiment runner)
 - **Done:**
   - Repository skeleton, `.gitattributes`, `.gitignore`, `README.md`
   - `CONTRACT.md` v0.1 draft and `config/tank_params.yaml`
@@ -132,8 +133,10 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - Reviews: PR #5 (InfluxDB, C) and PR #6 (control and twin, B) approved; Role C compose integration reviewed (relay needs the config mount for v1)
   - Phase 4 PR #9 approved by C and merged (SonarCloud quality gate passed, 0 issues); D-021, D-022 and D-023 accepted by the team
   - Compose integration PR #7 approved; end-to-end check on `main` with all seven services under normal network and N1 (D-022); `compose.dev.yml` removed (D-015)
-- **Next:** Phase 5 experiment runner with run seeds and unattended execution (open issue 11, with C); Phase 5 plan to be agreed with the team
-- **Blocked by:** None
+  - Phase 4 closure PR #10 approved by B and merged
+  - Experiment runner (D-024): fresh services and seed check per run, run manifest, resume, sleep prevention on Windows; 28 unit tests
+- **Next:** pilot run (S1, seed 111) with C once issue 13 is merged; then the calibration batch (normal network, 4.0 h) for B
+- **Blocked by:** Open issue 13 (compose `RANDOM_SEED`, C) for the pilot run
 - **References added:** 5 / 3, plus 2 verified backups (`report/references.bib`, `report/sections/related_work_A.md`)
 
 ### Role B – Twin & Control (Esma)

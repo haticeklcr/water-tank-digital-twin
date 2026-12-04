@@ -29,6 +29,7 @@
 | D-021 | 2026-11-30 | Measurable objectives fixed before evaluation runs | Accepted | A, B |
 | D-022 | 2026-11-30 | Network impairment model of the relay | Accepted | A, C |
 | D-023 | 2026-11-30 | Network scenario set v2: every fault scenario at two network levels, paired seeds | Accepted | A, all |
+| D-024 | 2026-12-04 | Experiment runner: fresh services per run, seed check, run manifest | Proposed | A, C |
 
 ---
 
@@ -192,10 +193,10 @@
 | Pump failure detection time | Mean ≤ 30 s, max ≤ 60 s, measured from the first pump `ON` command inside the fault window | S3 |
 | False alarms | 0 alerts in S0 (2.5 h, i.e. < 0.4 per hour); precision ≥ 0.9 | S0; S1–S3 |
 | Synchronization lag, normal network | p95 < 100 ms | S0 |
-| Degraded network | Detection rate stays 15 of 15 under N1; N2 is reported without a target | N1–N3 |
+| Degraded network | Detection rate stays 15 of 15 under N1; N2 is reported without a target | N1–N2 |
 
 - **Rationale:** With the D-010 parameters a full leak adds 2 mm/s to the level decrease; with a sensor noise of 5 mm (`level_noise_std_m`), averaging over a 30 s window reduces the noise of the mean residual to about 0.9 mm, so detection within about 30 s after the ramp is feasible. A stuck sensor reduces the measurement variance to exactly zero. A failed pump turns an expected rise of about 6 mm/s into a fall of about 4 mm/s. In S3 the fault may start while the pump is off, and the pump may then stay off for up to about 200 s; a detection time measured from the fault start would mostly measure the control cycle, so the pump-failure target is measured from the first `ON` command inside the fault window. The conventional value `t_alert − t_fault_start` is reported as well.
-- **Consequences:** The pump-failure measurement refines the detection-time definition and requires the agreement of C, who computes the metrics. Role B tunes detection only on calibration runs (D-016); if a target cannot be met, the shortfall is reported, not the target changed. Accepted by B on 2026-12-04. C confirmed on 2026-12-04 that every objective can be computed from the stored data, including the pump-failure time from the first `ON` command in the fault window (`faults/events`, `pump/command`, `alerts`).
+- **Consequences:** The pump-failure measurement refines the detection-time definition and requires the agreement of C, who computes the metrics. Role B tunes detection only on calibration runs (D-016); if a target cannot be met, the shortfall is reported, not the target changed. Accepted by B on 2026-12-04. Correction on 2026-12-04: the scenario column of the last row read "N1–N3"; only N1 and N2 exist (D-023), the target is unchanged. C confirmed on 2026-12-04 that every objective can be computed from the stored data, including the pump-failure time from the first `ON` command in the fault window (`faults/events`, `pump/command`, `alerts`).
 
 ## D-022 – Network impairment model of the relay
 
@@ -258,3 +259,17 @@
 - **Effort:** Evaluation runs (5 seeds) take about 6.4 h per network level (4600 s per seed), 12.8 h for N1 and N2 together, in addition to the v1 runs. Calibration runs of the network variants are optional; they are needed only if Role B tunes network-specific behaviour.
 - **Alternatives considered:** (a) separate delay-only and loss-only levels (separates the two effects, but doubles the matrix; can be added later as new files); (b) new, unique seeds for the variants (keeps D-016 unchanged, but mixes the network effect with seed-to-seed variation); (c) only the fault-free scenarios and one leak scenario under degradation (cannot measure the D-021 target).
 - **Consequences:** 8 new scenario files. Set v2 is frozen like v1 once accepted. The experiment runner (open issue 11) must start the simulator and the relay with the run seed. Accepted by A, B and C on 2026-12-04, including the amendment of D-016. C noted that the evaluation runs exceed 13 h in total, so the experiment runner must work unattended (open issue 11).
+
+## D-024 – Experiment runner: fresh services per run, seed check, run manifest
+
+- **Context:** Open issue 11: each evaluation run must use its own seed in the simulator and the relay, and the 60 evaluation runs take about 19 h (5 seeds × 4600 s per network level, three levels, D-023), so they must run unattended. InfluxDB stores the data without a run tag, and services such as the twin and the control loop keep state between runs.
+- **Decision (proposed by A):** A host-side runner in `experiments/runner/` executes the runs of a batch one after another:
+  - Before each run the retained `network/config` is cleared, `network_impairment`, `twin` and `control` are recreated with `RANDOM_SEED=<seed>`, then `simulator`. Every run therefore starts at `initial_level_m` with fresh twin and control state; Mosquitto, InfluxDB and `influx_writer` keep running.
+  - The runner reads the environment of the simulator and relay containers and does not start a run whose seed was not applied.
+  - `fault_injection` replays the scenario; a run is `ok` only if it exits with code 0 and lasted at least `duration_s`.
+  - Every attempt appends a row to `experiments/results/<batch>/manifest.csv` with the run ID, the selection, the scenario settings, the wall-clock window and the status. Metric scripts use only rows with `status = ok`; scenario time `t = 0` is the `network/config` message from `fault_injection`, fault times come from `faults/events` (D-007).
+  - Rerunning the same command resumes a batch; the batch stops after three failed runs in a row; on Windows the runner keeps the host awake.
+- **Rationale:** Recreating the stateful services makes the runs independent of each other, so the 5 evaluation runs per scenario can be treated as repetitions. The seed check turns a silent configuration error (all runs with the default seed `42`) into a failed run. A manifest with time windows separates the runs without changing the InfluxDB data model (D-019).
+- **Alternatives considered:** (a) a `run_id` tag written by `influx_writer` (changes D-019 and the contract, and the writer would have to learn the current run); (b) one long run with all scenarios after each other (twin and control state would carry over, and one failure would invalidate the whole batch); (c) running the runner in a container with the Docker socket mounted (more setup on Windows, no gain for a single host).
+- **Limitations:** The simulator starts a few seconds before `fault_injection`, and this offset varies from run to run, so a seed fixes the random sequences but not their exact alignment with scenario time. The pairing of D-023 therefore holds statistically, not sample by sample.
+- **Consequences:** Requires `RANDOM_SEED: ${RANDOM_SEED:-}` in the `environment` of `simulator` and `network_impairment` in `docker-compose.yml` (C, open issue 13); without a value the services fall back to `simulation.random_seed` as before. The metric scripts (C) select data by the manifest windows. Requires acceptance by C.
