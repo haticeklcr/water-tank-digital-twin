@@ -346,8 +346,10 @@ def test_stuck_reading_gives_fault_health_and_an_alert_with_envelope():
     alerts = service.take_alerts()
     assert len(alerts) == 1
     alert = alerts[0]
-    assert alert["type"] == "STUCK_SENSOR" and alert["state"] == "RAISED"
-    assert alert["source"] == "twin" and alert["schema_version"] == "0.1"
+    assert alert["type"] == "STUCK_SENSOR"
+    assert alert["state"] == "RAISED"
+    assert alert["source"] == "twin"
+    assert alert["schema_version"] == "0.1"
     assert alert["seq"] == 0
     assert service.take_alerts() == []
 
@@ -387,7 +389,8 @@ def test_timeout_check_queues_and_publishes_an_alert():
     tw.publish_alerts(client, service)
     topic, alert, qos = client.published[0]
     assert (topic, qos) == ("alerts", 1)
-    assert alert["type"] == "TELEMETRY_TIMEOUT" and alert["severity"] == "WARNING"
+    assert alert["type"] == "TELEMETRY_TIMEOUT"
+    assert alert["severity"] == "WARNING"
 
 
 def test_message_handler_publishes_state_and_alerts():
