@@ -1,4 +1,6 @@
 import json
+import math
+import random
 import statistics
 from itertools import pairwise
 from pathlib import Path
@@ -16,6 +18,8 @@ PARAMS = tw.TankParams(
     height_m=2.0,
     inflow_nominal_m3s=0.002,
     pump_flow_m3s=0.010,
+    level_noise_std_m=0.005,
+    outflow_noise_std_m3s=0.0002,
 )
 
 
@@ -135,12 +139,44 @@ def test_publisher_restart_resets_the_twin():
 
 def test_commanded_pump_state_is_used_for_prediction():
     service = tw.TwinService(PARAMS)
-    service.handle_telemetry(telemetry(0, 1.0, pump_state="OFF"), now_ms=0)
-    service.handle_pump_command("ON")
+    first = telemetry(0, 1.0, pump_state="OFF")
+    service.handle_telemetry(first, now_ms=0)
+    service.handle_pump_command(tw.PumpCommand(ts=first.ts, command="ON"))
     state = service.handle_telemetry(
         telemetry(1, 1.006, pump_state="OFF"), now_ms=0
     )
     assert state["level_pred_m"] == pytest.approx(1.006)
+
+
+def test_prediction_is_split_at_the_pump_switch_time():
+    service = tw.TwinService(PARAMS)
+    first = telemetry(0, 1.0)
+    service.handle_telemetry(first, now_ms=0)
+    service.handle_pump_command(tw.PumpCommand(ts=first.ts + 3000, command="ON"))
+    state = service.handle_telemetry(telemetry(4, 0.994), now_ms=0)
+    assert state["level_pred_m"] == pytest.approx(1.0 - 3 * 0.004 + 1 * 0.006)
+    assert state["missed_messages"] == 3
+
+
+def test_late_pump_command_applies_to_the_next_interval():
+    service = tw.TwinService(PARAMS)
+    first = telemetry(0, 1.0)
+    service.handle_telemetry(first, now_ms=0)
+    service.handle_telemetry(telemetry(1, 0.996), now_ms=0)
+    service.handle_pump_command(tw.PumpCommand(ts=first.ts + 500, command="ON"))
+    state = service.handle_telemetry(telemetry(2, 1.002), now_ms=0)
+    assert state["level_pred_m"] == pytest.approx(service.level_est, abs=0.001)
+    assert service.pump_state == "ON"
+
+
+def test_future_pump_command_waits_for_its_time():
+    service = tw.TwinService(PARAMS)
+    first = telemetry(0, 1.0)
+    service.handle_telemetry(first, now_ms=0)
+    service.handle_pump_command(tw.PumpCommand(ts=first.ts + 5000, command="ON"))
+    state = service.handle_telemetry(telemetry(1, 0.996), now_ms=0)
+    assert state["level_pred_m"] == pytest.approx(1.0 - 0.004)
+    assert len(service.pump_events) == 1
 
 
 @pytest.mark.parametrize(
@@ -162,11 +198,66 @@ def test_invalid_telemetry_is_rejected(payload):
 @pytest.mark.parametrize(
     ("payload", "expected"),
     [
-        (b'{"command": "ON", "reason": "LOW_THRESHOLD"}', "ON"),
-        (b'{"command": "OFF"}', "OFF"),
-        (b'{"command": "STOP"}', None),
+        (b'{"ts": 7, "command": "ON", "reason": "LOW_THRESHOLD"}', tw.PumpCommand(7, "ON")),
+        (b'{"ts": 8, "command": "OFF"}', tw.PumpCommand(8, "OFF")),
+        (b'{"command": "ON"}', None),
+        (b'{"ts": 1.5, "command": "ON"}', None),
+        (b'{"ts": 9, "command": "STOP"}', None),
         (b"garbage", None),
     ],
 )
 def test_pump_command_parsing(payload, expected):
     assert tw.parse_pump_command(payload) == expected
+
+
+def steady_state_gain(params):
+    q = (params.outflow_noise_std_m3s / params.area_m2) ** 2
+    r = params.level_noise_std_m**2
+    prior = (q + math.sqrt(q * q + 4 * q * r)) / 2
+    return prior / (prior + r)
+
+
+def test_gain_converges_to_the_steady_state_kalman_gain():
+    service = tw.TwinService(PARAMS)
+    for seq in range(300):
+        service.handle_telemetry(telemetry(seq, 1.0), now_ms=0)
+    assert service.last_gain == pytest.approx(steady_state_gain(PARAMS), rel=1e-3)
+    assert 0.03 < service.last_gain < 0.05
+
+
+def test_gain_grows_after_a_telemetry_gap():
+    service = tw.TwinService(PARAMS)
+    for seq in range(300):
+        service.handle_telemetry(telemetry(seq, 1.0), now_ms=0)
+    steady = service.last_gain
+    service.handle_telemetry(telemetry(330, 1.0), now_ms=0)
+    assert service.last_gain > 5 * steady
+
+
+def test_correction_reduces_measurement_noise():
+    rng = random.Random(1)
+    service = tw.TwinService(PARAMS)
+    errors = []
+    for seq in range(600):
+        true_level = 1.0 - 0.004 * seq / 10
+        noisy = true_level + rng.gauss(0.0, PARAMS.level_noise_std_m)
+        service.handle_telemetry(
+            telemetry(seq, noisy, ts=1_000_000 + 100 * seq), now_ms=0
+        )
+        errors.append(abs(service.level_est - true_level))
+    assert statistics.mean(errors[100:]) < PARAMS.level_noise_std_m / 3
+
+
+def test_estimate_tracks_simulator_ground_truth():
+    service = tw.TwinService(PARAMS)
+    truth = {
+        row["telemetry_seq"]: row["level_m"]
+        for row in (json.loads(line) for line in sample_lines("groundtruth.jsonl"))
+    }
+    errors = []
+    for line in sample_lines("telemetry.jsonl"):
+        parsed = tw.parse_telemetry(line.encode())
+        state = service.handle_telemetry(parsed, now_ms=parsed.ts)
+        errors.append(abs(state["level_est_m"] - truth[parsed.seq]))
+    assert statistics.mean(errors[20:]) < 0.003
+    assert max(errors[20:]) < 0.01

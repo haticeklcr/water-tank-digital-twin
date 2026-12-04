@@ -30,6 +30,7 @@
 | D-022 | 2026-11-30 | Network impairment model of the relay | Accepted | A, C |
 | D-023 | 2026-11-30 | Network scenario set v2: every fault scenario at two network levels, paired seeds | Accepted | A, all |
 | D-024 | 2026-12-04 | Experiment runner: fresh services per run, seed check, run manifest | Proposed | A, C |
+| D-025 | 2026-12-04 | Twin state correction: scalar Kalman filter with pump-switch timing | Proposed | B |
 
 ---
 
@@ -196,7 +197,7 @@
 | Degraded network | Detection rate stays 15 of 15 under N1; N2 is reported without a target | N1–N2 |
 
 - **Rationale:** With the D-010 parameters a full leak adds 2 mm/s to the level decrease; with a sensor noise of 5 mm (`level_noise_std_m`), averaging over a 30 s window reduces the noise of the mean residual to about 0.9 mm, so detection within about 30 s after the ramp is feasible. A stuck sensor reduces the measurement variance to exactly zero. A failed pump turns an expected rise of about 6 mm/s into a fall of about 4 mm/s. In S3 the fault may start while the pump is off, and the pump may then stay off for up to about 200 s; a detection time measured from the fault start would mostly measure the control cycle, so the pump-failure target is measured from the first `ON` command inside the fault window. The conventional value `t_alert − t_fault_start` is reported as well.
-- **Consequences:** The pump-failure measurement refines the detection-time definition and requires the agreement of C, who computes the metrics. Role B tunes detection only on calibration runs (D-016); if a target cannot be met, the shortfall is reported, not the target changed. Accepted by B on 2026-12-04. Correction on 2026-12-04: the scenario column of the last row read "N1–N3"; only N1 and N2 exist (D-023), the target is unchanged. C confirmed on 2026-12-04 that every objective can be computed from the stored data, including the pump-failure time from the first `ON` command in the fault window (`faults/events`, `pump/command`, `alerts`).
+- **Consequences:** The pump-failure measurement refines the detection-time definition and requires the agreement of C, who computes the metrics. Role B tunes detection only on calibration runs (D-016); if a target cannot be met, the shortfall is reported, not the target changed. Accepted by B on 2026-12-04. Clarification by B: alerts of type `OVERFLOW` and `DRY_RUN` report real threshold violations (S2 and S3 can cause them through the control loop, D-009), so they are not false alarms; `TELEMETRY_TIMEOUT` alerts are communication alerts and are counted separately. Precision is computed over the fault alerts `LEAK`, `STUCK_SENSOR` and `PUMP_FAILURE`. In S0 the target of 0 alerts applies to all alert types. Correction on 2026-12-04: the scenario column of the last row read "N1–N3"; only N1 and N2 exist (D-023), the target is unchanged. C confirmed on 2026-12-04 that every objective can be computed from the stored data, including the pump-failure time from the first `ON` command in the fault window (`faults/events`, `pump/command`, `alerts`).
 
 ## D-022 – Network impairment model of the relay
 
@@ -273,3 +274,37 @@
 - **Alternatives considered:** (a) a `run_id` tag written by `influx_writer` (changes D-019 and the contract, and the writer would have to learn the current run); (b) one long run with all scenarios after each other (twin and control state would carry over, and one failure would invalidate the whole batch); (c) running the runner in a container with the Docker socket mounted (more setup on Windows, no gain for a single host).
 - **Limitations:** The simulator starts a few seconds before `fault_injection`, and this offset varies from run to run, so a seed fixes the random sequences but not their exact alignment with scenario time. The pairing of D-023 therefore holds statistically, not sample by sample.
 - **Consequences:** Requires `RANDOM_SEED: ${RANDOM_SEED:-}` in the `environment` of `simulator` and `network_impairment` in `docker-compose.yml` (C, open issue 13); without a value the services fall back to `simulation.random_seed` as before. The metric scripts (C) select data by the manifest windows. Requires acceptance by C.
+
+## D-025 – Twin state correction: scalar Kalman filter with pump-switch timing
+
+- **Context:** In Phase 1 the twin set its estimate to the measurement (`level_est = level_measured`). The estimate therefore carried the full sensor noise (5 mm), and the residual carried the noise of two measurements (σ ≈ √2 · 5 mm; noted by A in the PR #6 review). A fault such as a leak was also absorbed into the estimate at every step, so it appeared in the residual only with its per-step size (about 2 mm against about 7 mm of noise). *(D-024 is the experiment runner of Role A.)*
+- **Alternatives:**
+
+| Option | Description | Advantages | Disadvantages |
+|---|---|---|---|
+| (a) No correction | `level_est = level_measured` (Phase 1) | Simplest | Estimate as noisy as the sensor; faults absorbed |
+| (b) Complementary blend, hand-tuned gain | `level_est = level_pred + K · residual` with a chosen constant `K` | Simple | No justification for the value of `K`; same `K` after a telemetry gap as in steady state |
+| (c) Steady-state Kalman gain | As (b), `K` computed once from the noise parameters | Justified value | Slow convergence after start and after gaps |
+| (d) Scalar Kalman filter [B3] | Prediction variance grows with the elapsed time, gain recomputed for every message | Justified gain; fast start; trusts the measurement more after lost messages | Three more lines than (c) |
+
+- **Decision:** Option (d). The twin keeps the estimate `x` and its variance `P`. For each telemetry message after `Δt` seconds:
+  - Prediction: `x⁻` from the mass balance (unchanged from Phase 1), `P⁻ = P + q · Δt²` with `q = (outflow_noise_std_m3s / area_m2)²`, because the only uncertain model input is the measured outflow.
+  - Update: `K = P⁻ / (P⁻ + r)` with `r = level_noise_std_m²`; `x = x⁻ + K · (z − x⁻)`; `P = (1 − K) · P⁻`.
+  - Both variances come from `config/tank_params.yaml` (`sensor` section); no new parameter is introduced. With the v0.1 values the gain converges to **K ≈ 0.039**.
+  - `residual_m` keeps its contract definition `z − x⁻` (CONTRACT 3.4).
+- **Pump-switch timing (addition):** the twin stores each `pump/command` with its `ts` and splits the prediction at that time, so a switch inside a telemetry gap is applied only to the part of the interval after the command. Without this, a switch during lost messages was applied to the whole gap.
+- **Development evidence** (not a reported result): `services/twin/dev/closed_loop_eval.py` runs Role A's tank and sensor models, the control service and the twin in one process for 1800 s with seed 42 (outside scenario set v1, as allowed by D-016). The leak column is the mean residual over the leak window 300–600 s (2 L/s, 30 s ramp, `--leak 300 600`).
+
+| Variant | Command option | MAE of `\|h_true − level_est_m\|` | Max | Residual σ | Mean residual during the leak |
+|---|---|---|---|---|---|
+| (a) No correction | `--fixed-gain 1` | 4.1 mm | 17.8 mm | 7.4 mm | −1.9 mm |
+| (b) Hand-tuned gain | `--fixed-gain 0.1` | 0.9 mm | 3.7 mm | 5.3 mm | −18.6 mm |
+| (c) Steady-state gain | `--fixed-gain 0.0392` | 0.8 mm | 5.6 mm | 5.2 mm | −44.7 mm |
+| **(d) Kalman** | *(default)* | **0.8 mm** | **3.3 mm** | **5.2 mm** | **−44.7 mm** |
+
+  With 10 % telemetry loss (`--loss 0.1`), (d) reached MAE 1.0 mm and max 4.2 mm; applying each pump command to the whole next interval instead (`--loss 0.1 --ignore-switch-time`) gave max 28.7 mm. A live MQTT run of 120 s with the simulator and relay v0 gave MAE 0.87 mm and max 2.3 mm.
+- **Consequences:**
+  - The S0 state error target of D-021 (MAE < 1 cm, max < 3 cm) is expected to be met with a large margin; it is confirmed in the Phase 2 S0 run.
+  - During an unmodelled fault the estimate follows the model, so it drifts away from the true level (about 5 cm during the S1 leak) while the residual grows. This is intended: the residual becomes the fault signal for Phase 3. State error is evaluated in fault-free runs only (D-021).
+  - A pump command that reaches the simulator after its next step (delay above about 1 s) is applied one step later than the twin assumes; this affects only the Phase 4 runs with large delays and is reported as a limitation.
+  - References: [B3] Kalman (1960) for the filter; [B6] Sayghe et al. (2026) for a Kalman-corrected twin of a water process whose innovation residual drives detection.
