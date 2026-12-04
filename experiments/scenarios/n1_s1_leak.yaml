@@ -1,0 +1,28 @@
+schema_version: "0.1"
+scenario_id: N1-S1
+name: leak_n1
+description: >
+  Scenario S1 (leak) under network level N1: 200 ± 50 ms delay and 5 % loss on
+  the sensor telemetry stream (tank/telemetry). Fault events, duration and seeds
+  are identical to S1 (D-023), so differences to S1 are caused by the network.
+duration_s: 900
+seeds:
+  calibration: [111, 112, 113]
+  evaluation: [211, 212, 213, 214, 215]
+network:
+  delay_ms: 200
+  jitter_ms: 50
+  loss_pct: 5.0
+events:
+  - at_s: 300
+    fault_id: n1-s1-leak
+    type: LEAK
+    action: START
+    params:
+      max_rate_m3s: 0.002
+      ramp_s: 30
+  - at_s: 600
+    fault_id: n1-s1-leak
+    type: LEAK
+    action: STOP
+    params: {}

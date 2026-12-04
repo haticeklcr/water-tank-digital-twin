@@ -6,9 +6,16 @@ from pathlib import Path
 import pytest
 import yaml
 
-from fault_injection.__main__ import validate
+from fault_injection.__main__ import main, validate
 from fault_injection.runner import ScenarioRunner
-from fault_injection.scenario import load_scenario, parse_scenario
+from fault_injection.scenario import (
+    check_seed_reuse,
+    default_scenarios_dir,
+    load_scenario,
+    parse_scenario,
+    resolve_scenario_file,
+    scenario_dir_candidates,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCENARIOS = REPO_ROOT / "experiments" / "scenarios"
@@ -54,25 +61,125 @@ def first_sample(name):
         return json.loads(handle.readline())
 
 
-@pytest.mark.parametrize("name", ["s0_baseline.yaml", "s1_leak.yaml", "s2_stuck_sensor.yaml", "s3_pump_failure.yaml"])
+BASE_FILES = ["s0_baseline.yaml", "s1_leak.yaml", "s2_stuck_sensor.yaml", "s3_pump_failure.yaml"]
+NETWORK_LEVELS = {"n1": (200, 50, 5.0), "n2": (500, 150, 10.0)}
+
+
+@pytest.mark.parametrize("name", BASE_FILES + [f"{level}_{name}" for level in NETWORK_LEVELS for name in BASE_FILES])
 def test_repository_scenarios_are_valid(name):
     scenario = load_scenario(SCENARIOS / name)
-    assert scenario.scenario_id.startswith("S")
     assert len(scenario.calibration_seeds) == 3
     assert len(scenario.evaluation_seeds) == 5
 
 
-def test_seeds_are_unique_across_all_scenarios():
+def test_base_scenarios_have_distinct_seeds_and_normal_network():
     seeds = []
-    for path in SCENARIOS.glob("*.yaml"):
-        scenario = load_scenario(path)
+    for name in BASE_FILES:
+        scenario = load_scenario(SCENARIOS / name)
+        assert scenario.scenario_id.startswith("S")
+        assert (scenario.network.delay_ms, scenario.network.jitter_ms, scenario.network.loss_pct) == (0, 0, 0.0)
         seeds += list(scenario.calibration_seeds + scenario.evaluation_seeds)
     assert len(seeds) == len(set(seeds))
 
 
+@pytest.mark.parametrize("level", NETWORK_LEVELS)
+@pytest.mark.parametrize("name", BASE_FILES)
+def test_network_variants_match_their_base_scenario(level, name):
+    base = load_scenario(SCENARIOS / name)
+    variant = load_scenario(SCENARIOS / f"{level}_{name}")
+    assert variant.scenario_id == f"{level.upper()}-{base.scenario_id}"
+    network = (variant.network.delay_ms, variant.network.jitter_ms, variant.network.loss_pct)
+    assert network == NETWORK_LEVELS[level]
+    assert variant.duration_s == base.duration_s
+    assert variant.calibration_seeds == base.calibration_seeds
+    assert variant.evaluation_seeds == base.evaluation_seeds
+    strip = [(e.at_s, e.type, e.action, e.params) for e in base.events]
+    assert [(e.at_s, e.type, e.action, e.params) for e in variant.events] == strip
+    assert all(e.fault_id.startswith(f"{level}-") for e in variant.events)
+
+
 def test_validate_command_on_folder(capsys):
     assert validate(str(SCENARIOS)) == 0
-    assert "4/4 scenario files valid" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "12/12 scenario files valid" in output
+    assert "Seed rules: OK" in output
+
+
+def test_validate_without_target_uses_default_folder(capsys):
+    assert default_scenarios_dir().resolve() == SCENARIOS.resolve()
+    assert validate(None) == 0
+    assert "12/12 scenario files valid" in capsys.readouterr().out
+
+
+def test_validate_single_file(capsys):
+    assert validate("s1_leak.yaml") == 0
+    output = capsys.readouterr().out
+    assert "1/1 scenario files valid" in output
+    assert "Seed rules" not in output
+
+
+def _scenario(data, **changes):
+    data = copy.deepcopy(data)
+    data.update(changes)
+    return parse_scenario(data)
+
+
+def test_seed_reuse_requires_same_role(leak_data):
+    first = _scenario(leak_data)
+    swapped = _scenario(leak_data, seeds={"calibration": [211, 112, 113], "evaluation": [111, 212, 213, 214, 215]})
+    errors = check_seed_reuse({"a.yaml": first, "b.yaml": swapped})
+    assert any("seed 211 is a calibration seed in b.yaml but a evaluation seed in a.yaml" in e for e in errors)
+
+
+def test_seed_reuse_requires_same_fault_events(leak_data):
+    first = _scenario(leak_data)
+    later = copy.deepcopy(leak_data)
+    later["events"][0]["at_s"] = 310
+    errors = check_seed_reuse({"a.yaml": first, "b.yaml": parse_scenario(later)})
+    assert len(errors) == 8
+    assert "different fault events" in errors[0]
+
+
+def test_seed_reuse_allows_network_variant_with_same_events(leak_data):
+    variant = copy.deepcopy(leak_data)
+    variant["network"] = {"delay_ms": 200, "jitter_ms": 50, "loss_pct": 5.0}
+    for event in variant["events"]:
+        event["fault_id"] = "n1-" + event["fault_id"]
+    assert check_seed_reuse({"a.yaml": _scenario(leak_data), "b.yaml": parse_scenario(variant)}) == []
+
+
+def test_scenario_path_must_be_inside_scenarios_folder(tmp_path):
+    assert resolve_scenario_file("s1_leak.yaml", SCENARIOS) == (SCENARIOS / "s1_leak.yaml").resolve()
+    assert resolve_scenario_file(str(SCENARIOS / "s1_leak.yaml"), SCENARIOS).name == "s1_leak.yaml"
+    outside = tmp_path / "s1_leak.yaml"
+    outside.write_text((SCENARIOS / "s1_leak.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    targets = (str(outside), str(SCENARIOS / ".." / "s1_leak.yaml"), "missing.yaml", "../../config/tank_params.yaml")
+    for target in targets:
+        with pytest.raises(ValueError):
+            resolve_scenario_file(target, SCENARIOS)
+
+
+def test_main_rejects_scenario_outside_folder(tmp_path, capsys):
+    outside = tmp_path / "s1_leak.yaml"
+    outside.write_text((SCENARIOS / "s1_leak.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    assert main(["--scenario", str(outside)]) == 2
+    assert validate(str(tmp_path)) == 1
+    assert "must be located in" in capsys.readouterr().out
+
+
+def test_scenarios_dir_in_image_layout(tmp_path, monkeypatch):
+    monkeypatch.delenv("SCENARIOS_DIR", raising=False)
+    image_root = Path(tmp_path.anchor) / "app"
+    assert scenario_dir_candidates(image_root)[0] == image_root / "experiments" / "scenarios"
+    assert scenario_dir_candidates(Path(tmp_path.anchor))[1] == Path(tmp_path.anchor) / "experiments" / "scenarios"
+    app = tmp_path / "app"
+    (app / "experiments" / "scenarios").mkdir(parents=True)
+    assert default_scenarios_dir(app) == app / "experiments" / "scenarios"
+
+
+def test_scenarios_dir_can_be_overridden(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCENARIOS_DIR", str(tmp_path))
+    assert default_scenarios_dir() == tmp_path
 
 
 @pytest.mark.parametrize(
@@ -164,3 +271,45 @@ def test_stop_interrupts_the_scenario():
     runner = ScenarioRunner(scenario, publisher, clock=clock, wait=wait_then_stop)
     assert runner.run() == 0
     assert [m["topic"] for m in publisher.messages] == ["network/config"]
+
+
+class FakeInfo:
+    def __init__(self, published=True, error=None):
+        self.published = published
+        self.error = error
+        self.waited = None
+
+    def wait_for_publish(self, timeout=None):
+        self.waited = timeout
+        if self.error:
+            raise self.error
+
+    def is_published(self):
+        return self.published
+
+
+class InfoPublisher:
+    def __init__(self, infos):
+        self.infos = list(infos)
+
+    def publish(self, topic, payload, qos=0, retain=False):
+        return self.infos.pop(0)
+
+
+def test_wait_for_delivery_waits_for_every_message():
+    infos = [FakeInfo(), FakeInfo(), FakeInfo()]
+    clock = FakeClock()
+    scenario = load_scenario(SCENARIOS / "s1_leak.yaml")
+    runner = ScenarioRunner(scenario, InfoPublisher(infos), clock=clock, wait=clock.wait)
+    runner.run(wait_for_end=False)
+    assert runner.wait_for_delivery(5.0) is True
+    assert all(info.waited is not None for info in infos)
+
+
+@pytest.mark.parametrize("info", [FakeInfo(published=False), FakeInfo(error=RuntimeError("not connected"))])
+def test_wait_for_delivery_reports_unconfirmed_message(info):
+    clock = FakeClock()
+    scenario = load_scenario(SCENARIOS / "s0_baseline.yaml")
+    runner = ScenarioRunner(scenario, InfoPublisher([info]), clock=clock, wait=clock.wait)
+    runner.run(wait_for_end=False)
+    assert runner.wait_for_delivery(1.0) is False

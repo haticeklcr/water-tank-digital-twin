@@ -81,52 +81,12 @@ foreach ($platform in "manylinux2014_x86_64", "manylinux2014_aarch64") {
 }
 ```
 
-`compose.dev.yml` adds this service, `network_impairment` and `fault_injection` (profile `experiment`) on top of the main `docker-compose.yml` without modifying it:
+## Docker Compose
 
-```bash
-docker compose -f docker-compose.yml -f services/simulator/compose.dev.yml up -d --build
+The simulator is part of the main `docker-compose.yml` (Role C, PR #7); the temporary overlay `compose.dev.yml` (D-015) was removed after that integration. It starts only when the relay reports healthy, so no raw telemetry is published before the relay can forward it:
+
+```powershell
+docker compose up -d --build
+docker compose ps
+docker logs wt-simulator --tail 5
 ```
-
-## Compose integration (for Role C)
-
-Proposed service definitions for the main `docker-compose.yml`. They assume the broker service is called `mosquitto` and the network is called `iot-net`.
-
-```yaml
-  network_impairment:
-    build: ./services/network_impairment
-    container_name: wt-network-impairment
-    restart: unless-stopped
-    environment:
-      MQTT_HOST: mosquitto
-      MQTT_PORT: "1883"
-      MQTT_CLIENT_ID: network_impairment
-      LOG_LEVEL: INFO
-      STATS_INTERVAL_S: "30"
-    depends_on:
-      mosquitto:
-        condition: service_healthy
-    networks:
-      - iot-net
-
-  simulator:
-    build: ./services/simulator
-    container_name: wt-simulator
-    restart: unless-stopped
-    environment:
-      MQTT_HOST: mosquitto
-      MQTT_PORT: "1883"
-      MQTT_CLIENT_ID: simulator
-      CONFIG_PATH: /app/config/tank_params.yaml
-      LOG_LEVEL: INFO
-    volumes:
-      - ./config:/app/config:ro
-    depends_on:
-      mosquitto:
-        condition: service_healthy
-      network_impairment:
-        condition: service_started
-    networks:
-      - iot-net
-```
-
-Once these definitions are in the main `docker-compose.yml`, `compose.dev.yml` will be removed.

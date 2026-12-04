@@ -75,7 +75,26 @@ cp .env.example .env
 docker compose up -d --build
 docker compose ps
 ```
-The stack is ready when `wt-mosquitto` and `wt-influxdb` show `(healthy)` and `wt-influx-writer` is `Up`. Further services are added during Phase 1.
+The stack is ready when `wt-mosquitto` and `wt-influxdb` show `(healthy)` and the other containers are `Up`. The simulator publishes telemetry every second, the twin mirrors it and the control service switches the pump; the Node-RED dashboard is added during Phase 1.
+
+| Container | Role |
+|---|---|
+| `wt-mosquitto` | MQTT broker |
+| `wt-influxdb` | Time-series storage |
+| `wt-influx-writer` | Stores every topic in InfluxDB |
+| `wt-network-impairment` | Relays `tank/telemetry/raw` to `tank/telemetry` with configurable delay and loss |
+| `wt-simulator` | Simulated tank: telemetry and ground truth |
+| `wt-twin` | Digital twin: prediction, residual, `twin/state` and alerts |
+| `wt-control` | Hysteresis control of the virtual pump (`pump/command`) |
+
+### Run an experiment scenario
+`fault_injection` has the compose profile `experiment`, so `docker compose up` does not start it. It runs as a one-shot job against the running stack:
+
+```bash
+docker compose --profile experiment run --rm fault_injection
+docker compose --profile experiment run --rm fault_injection --scenario /app/experiments/scenarios/s1_leak.yaml
+```
+The first command validates every scenario file and exits; the second runs scenario S1. Scenarios are described in `experiments/scenarios/README.md`.
 
 | Service | Address on the host | Notes |
 |---|---|---|
@@ -106,7 +125,7 @@ python -m venv .venv
 | `samples/faults_events.jsonl` | `faults/events` |
 | `samples/network_config.jsonl` | `network/config` |
 
-Useful options: `--rate <msgs/s>`, `--count <n>`, `--loop`, `--keep-original` (do not replace `ts` and `seq`). The broker port is read from `MQTT_PORT` in `.env`.
+Useful options: `--rate <msgs/s>`, `--count <n>`, `--loop`, `--keep-original` (do not replace `ts` and `seq`). The broker port is read from `MQTT_PORT` in `.env`. `--file` accepts only the sample files listed above (as a path inside `samples/` or by name, e.g. `--file telemetry`).
 
 ## Troubleshooting
 

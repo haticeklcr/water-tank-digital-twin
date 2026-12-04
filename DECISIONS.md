@@ -21,12 +21,16 @@
 | D-013 | 2026-11-29 | Public repository so that branch protection is enforced | Accepted | All |
 | D-014 | 2026-11-30 | Runtime configuration convention for all services | Accepted | A, all |
 | D-015 | 2026-11-30 | Role A services run through a compose overlay until Role C integrates them | Accepted | A, C |
-| D-016 | 2026-11-30 | Fault scenario set v1 frozen; separate calibration and evaluation seeds | Proposed | A, B |
-| D-017 | 2026-11-30 | Docker images install hash-locked, pre-built wheels only | Proposed | A, all |
+| D-016 | 2026-11-30 | Fault scenario set v1 frozen; separate calibration and evaluation seeds | Accepted | A, B |
+| D-017 | 2026-11-30 | Docker images install hash-locked, pre-built wheels only | Accepted | A, all |
 | D-018 | 2026-11-30 | InfluxDB 2.7 as the time-series database | Proposed | C |
 | D-019 | 2026-11-30 | Data model written by `influx_writer` | Proposed | C |
-| D-020 | 2026-11-30 | SonarCloud runs on every pull request but does not block merging | Proposed | All |
-| D-024 | 2026-11-30 | Twin state correction: scalar Kalman filter with pump-switch timing | Proposed | B |
+| D-020 | 2026-11-30 | SonarCloud runs on every pull request but does not block merging | Accepted | All |
+| D-021 | 2026-11-30 | Measurable objectives fixed before evaluation runs | Accepted | A, B |
+| D-022 | 2026-11-30 | Network impairment model of the relay | Accepted | A, C |
+| D-023 | 2026-11-30 | Network scenario set v2: every fault scenario at two network levels, paired seeds | Accepted | A, all |
+| D-024 | 2026-12-04 | Experiment runner: fresh services per run, seed check, run manifest | Proposed | A, C |
+| D-025 | 2026-12-04 | Twin state correction: scalar Kalman filter with pump-switch timing | Proposed | B |
 
 ---
 
@@ -126,20 +130,22 @@
 
 - **Context:** `docker-compose.yml` is owned by Role C (D-001), who is extending it in parallel.
 - **Decision:** `services/simulator/compose.dev.yml` adds `simulator` and `network_impairment` on top of the main file (`docker compose -f docker-compose.yml -f services/simulator/compose.dev.yml up -d --build`). A ready-to-use snippet for the main file is in `services/simulator/README.md`. The overlay is deleted once Role C adds both services.
-- **Consequences:** Role A can test in containers without editing Role C's file and without merge conflicts.
+- **Consequences:** Role A can test in containers without editing Role C's file and without merge conflicts. The overlay was removed on 2026-12-04 after Role C added the services to `docker-compose.yml` (PR #7).
 
 ## D-016 – Fault scenario set v1 frozen; separate calibration and evaluation seeds
 
 - **Context:** If the faults are chosen or adjusted by the same team that tunes the detector, the evaluation can be biased [A2]. Running every scenario with a single seed would also always place the fault in the same phase of the control cycle.
 - **Decision (proposed by A):** `experiments/scenarios/` defines scenario set v1 (S0 baseline, S1 leak, S2 stuck sensor, S3 pump failure) with fixed fault windows and magnitudes, frozen before detection thresholds are tuned. Each scenario has 3 calibration seeds and 5 evaluation seeds, unique across scenarios. Detection thresholds and windows (Role B) are tuned on calibration runs only; all reported results use evaluation runs only. Changes to set v1 require approval from A, B and C.
+- **Clarification (requested by B in the PR #4 review):** Seeds outside scenario set v1 (for example the default `42`) and the `samples/` and mock data may be used freely for development and debugging. Only the thresholds and windows that are finally reported are tuned on the calibration seeds alone, and they are frozen before any evaluation run.
 - **Rationale for magnitudes:** see `experiments/scenarios/README.md` (leak +50 % net decrease, stuck sensor 150 s, pump failure 400 s overlapping at least 200 s of pump-on time).
-- **Consequences:** Results are less likely to be over-fitted to the evaluated runs, and different seeds place the faults in different phases of the control cycle. Requires acceptance by B.
+- **Consequences:** Results are less likely to be over-fitted to the evaluated runs, and different seeds place the faults in different phases of the control cycle. Accepted by B on 2026-11-30 (PR #4 review).
+- **Amendment (D-023, accepted on 2026-12-04):** the rule "unique across scenarios" is narrowed so that a network variant may reuse the seeds of the fault scenario it is based on.
 
 ## D-017 – Docker images install hash-locked, pre-built wheels only
 
 - **Context:** SonarCloud flagged the Dockerfiles of PR #3: dependencies were pinned by version but not locked by content, and pip could build packages from source and run their setup scripts.
 - **Decision (applied to Role A services, proposed for all):** Each service keeps `requirements.txt` for local development and adds `requirements.lock` with SHA-256 hashes of the Linux CPython 3.12 wheels (x86_64 and aarch64). Images run `pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.lock`; a hash mismatch stops the build.
-- **Consequences:** Images are reproducible and protected against tampered packages. When a dependency changes, both files must be updated; the regeneration steps are in `services/simulator/README.md`. Accepted by C on 2026-11-30; acceptance by B pending.
+- **Consequences:** Images are reproducible and protected against tampered packages. When a dependency changes, both files must be updated; the regeneration steps are in `services/simulator/README.md`. Accepted by C and B on 2026-11-30 (B: PR #4 review). Role B adds `requirements.lock` files for `twin` and `control` in her Phase 1 pull request.
 
 ## D-018 – InfluxDB 2.7 as the time-series database
 
@@ -172,11 +178,106 @@
 
 - **Context:** SonarQube Cloud analyses every pull request and reports a quality gate. A false positive close to the submission deadline should not lock `main`. *(Note: D-018 and D-019 are reserved by Role C for InfluxDB decisions.)*
 - **Decision (proposed by C, agreed by A):** The analysis runs on every pull request, but it is not a required status check in `protect-main`. Every finding is either fixed in the same pull request or explained in the pull request with a justification (for example, a security hotspot marked *Safe* in SonarQube Cloud with its reason).
-- **Consequences:** Code quality stays visible and reviewed without blocking merges. Requires acceptance by B.
+- **Consequences:** Code quality stays visible and reviewed without blocking merges. Accepted by B on 2026-11-30 (PR #4 review).
 
-## D-024 – Twin state correction: scalar Kalman filter with pump-switch timing
+## D-021 – Measurable objectives fixed before evaluation runs
 
-- **Context:** In Phase 1 the twin set its estimate to the measurement (`level_est = level_measured`). The estimate therefore carried the full sensor noise (5 mm), and the residual carried the noise of two measurements (σ ≈ √2 · 5 mm; noted by A in the PR #6 review). A fault such as a leak was also absorbed into the estimate at every step, so it appeared in the residual only with its per-step size (about 2 mm against about 7 mm of noise). *(D-021 to D-023 are used on Role A's open network branch.)*
+- **Context:** The rubric (*Problem Definition and Objectives*) requires measurable objectives. Only a state error target had been proposed (open issue 8). If targets are set after the results are known, the evaluation loses its value; D-016 already separates calibration and evaluation runs for the same reason.
+- **Decision (proposed by A, to be agreed with B):** The following targets are fixed before any evaluation run. They are checked on the evaluation seeds of each scenario (5 runs per scenario).
+
+| Objective | Target | Scenarios |
+|---|---|---|
+| State error | MAE < 1 cm, max < 3 cm of `\|h_true − level_est_m\|`; normal network only, under degradation the error is a measured result (agreed by B, open issue 8) | S0 |
+| Detection rate | All three fault types detected in 15 of 15 evaluation runs | S1–S3 |
+| Leak detection time | Mean ≤ 60 s, max ≤ 90 s (includes the 30 s ramp) | S1 |
+| Stuck sensor detection time | Mean ≤ 20 s, max ≤ 30 s | S2 |
+| Pump failure detection time | Mean ≤ 30 s, max ≤ 60 s, measured from the first pump `ON` command inside the fault window | S3 |
+| False alarms | 0 alerts in S0 (2.5 h, i.e. < 0.4 per hour); precision ≥ 0.9 | S0; S1–S3 |
+| Synchronization lag, normal network | p95 < 100 ms | S0 |
+| Degraded network | Detection rate stays 15 of 15 under N1; N2 is reported without a target | N1–N2 |
+
+- **Rationale:** With the D-010 parameters a full leak adds 2 mm/s to the level decrease; with a sensor noise of 5 mm (`level_noise_std_m`), averaging over a 30 s window reduces the noise of the mean residual to about 0.9 mm, so detection within about 30 s after the ramp is feasible. A stuck sensor reduces the measurement variance to exactly zero. A failed pump turns an expected rise of about 6 mm/s into a fall of about 4 mm/s. In S3 the fault may start while the pump is off, and the pump may then stay off for up to about 200 s; a detection time measured from the fault start would mostly measure the control cycle, so the pump-failure target is measured from the first `ON` command inside the fault window. The conventional value `t_alert − t_fault_start` is reported as well.
+- **Consequences:** The pump-failure measurement refines the detection-time definition and requires the agreement of C, who computes the metrics. Role B tunes detection only on calibration runs (D-016); if a target cannot be met, the shortfall is reported, not the target changed. Accepted by B on 2026-12-04. Clarification by B: alerts of type `OVERFLOW` and `DRY_RUN` report real threshold violations (S2 and S3 can cause them through the control loop, D-009), so they are not false alarms; `TELEMETRY_TIMEOUT` alerts are communication alerts and are counted separately. Precision is computed over the fault alerts `LEAK`, `STUCK_SENSOR` and `PUMP_FAILURE`. In S0 the target of 0 alerts applies to all alert types. Correction on 2026-12-04: the scenario column of the last row read "N1–N3"; only N1 and N2 exist (D-023), the target is unchanged. C confirmed on 2026-12-04 that every objective can be computed from the stored data, including the pump-failure time from the first `ON` command in the fault window (`faults/events`, `pump/command`, `alerts`).
+
+## D-022 – Network impairment model of the relay
+
+- **Context:** D-008 selected a relay between `tank/telemetry/raw` and `tank/telemetry`. `CONTRACT.md` §3.8 defines `delay_ms`, `jitter_ms` and `loss_pct` but not how the relay turns them into the fate of each message. Experiments must be reproducible, and the settings must be changeable at runtime (Phase 4 Definition of Done).
+- **Decision (proposed by A):**
+
+| Aspect | Rule |
+|---|---|
+| Scope | Only the `tank/telemetry/raw` → `tank/telemetry` stream is impaired. `tank/groundtruth`, `pump/command` and all other topics are not touched (D-004, D-005). |
+| Loss | Each message is dropped independently with probability `loss_pct / 100` (Bernoulli). The decision is made when the message arrives at the relay. |
+| Delay | Each forwarded message gets `d = delay_ms + u`, where `u` is drawn uniformly from `[−jitter_ms, +jitter_ms]`; `d` is clamped at 0. |
+| Order | Messages leave in arrival order: release time = max(previous release time, arrival time + `d`). An MQTT connection runs over TCP and does not reorder messages, so the relay does not either. |
+| Random numbers | One `random.Random` instance seeded with the string `network_impairment:<seed>`. `<seed>` is `RANDOM_SEED` if set, otherwise `simulation.random_seed` from `config/tank_params.yaml`. The same run seed drives the simulator and the relay, but the streams are independent. |
+| Initial settings | The `network` section of `config/tank_params.yaml` (read through `CONFIG_PATH`), until a retained `network/config` message arrives. |
+| Runtime changes | A valid `network/config` message replaces the settings for every message that arrives afterwards. Messages already waiting keep their release time. An invalid message (missing or non-numeric field, negative delay or jitter, `loss_pct` outside 0–100) is logged and ignored; the previous settings stay active. |
+| Observability | The relay logs the active settings at startup and on every change (with `source` and `seq` of the message), and the counters `received`, `forwarded`, `dropped` and `queued`. |
+
+- **Alternatives considered:** Gaussian jitter (unbounded, so it needs truncation, and `jitter_ms` would then mean a standard deviation instead of a range); burst loss with a Gilbert-Elliott model (more realistic for wireless links, but two extra parameters that the contract does not define; listed as a limitation); allowing reordering (not possible on a single TCP connection).
+- **Note on order:** Telemetry arrives once per second. With the planned jitter ranges (±50 ms and ±150 ms) two messages can never swap, so the order rule does not change the measured delay distribution. It only guarantees correct behaviour for larger jitter values.
+- **Validation (Step 4.5):** An observer subscribes to both topics and pairs messages by `seq`. Delay is the difference of the two arrival times at the same observer, so no clock synchronization is needed. Each setting runs for 600 s. Acceptance:
+  - Order: `seq` on `tank/telemetry` never decreases.
+  - Loss: the measured share of missing `seq` values lies within ±3 standard deviations of the binomial expectation, i.e. ±3·√(p(1−p)/n) (about ±2.7 percentage points for 5 % and ±3.7 for 10 % with n = 600).
+  - Delay: mean delay minus the pass-through baseline lies within ±10 ms of `delay_ms`; every sample lies between `delay_ms − jitter_ms − 5` ms and `delay_ms + jitter_ms + 20` ms above the baseline.
+  - Runtime change: a new `network/config` published during a run takes effect for the next telemetry message.
+- **Consequences:** The relay gains a dependency on PyYAML (same pinned version as the simulator) and reads `CONFIG_PATH` and `RANDOM_SEED` like the simulator (D-014). Because Mosquitto keeps retained messages on disk (`persistence true`), the last `network/config` survives restarts; scenario runs republish it at `t = 0`, and the relay README documents how to clear it. Accepted by C on 2026-12-04.
+- **Live validation (Step 4.5, 2026-11-30):** Each phase ran for 600 s at 1 Hz on Docker Desktop for Windows with the tool in `services/network_impairment/validation/`, which sets the levels through `fault_injection` (S0 scenarios of each level) and only observes MQTT. One criterion was added for the pass-through baseline, which the list above did not cover: p95 delay ≤ 20 ms (the 95th percentile rather than the maximum, so that single scheduling spikes of the host do not decide the result).
+  - Run 1, observer on the Windows host (`localhost:11883`): 15 of 16 checks passed. N1 *delay range* failed: one of 564 samples was 140.0 ms above baseline (bound 145 ms). Root cause: relative to the 1 s publish grid, the observer received that raw message 18.7 ms later than its neighbours (host-side arrival spread −22.6 to +22.2 ms), so the delay was measured too short; the relay cannot release a message before its scheduled time. The thresholds were kept and the observer was moved into the Docker network.
+  - Run 2, observer in the `wt-iot-net` network (`relay_validation_20261130T170505Z`): all 16 checks passed; raw arrival spread p99 0.7 ms (N1) and 0.8 ms (N2).
+
+| Phase | Delivered / sent | Loss (expected ± tolerance) | Mean delay above baseline | Observed delay range |
+|---|---|---|---|---|
+| Baseline (0, 0, 0 %) | 600 / 600 | 0.00 % | baseline itself: p95 1.1 ms, max 48.8 ms | – |
+| N1 (200, 50, 5 %) | 572 / 600 | 4.67 % (5 ± 2.67) | 199.3 ms | 149.5–249.6 ms |
+| N2 (500, 150, 10 %) | 525 / 600 | 12.50 % (10 ± 3.67) | 503.2 ms | 349.7–649.4 ms |
+| Switch 0 → N2 during the run | – | – | first message after the switch 530.2 ms | all 56 later messages ≥ 353.2 ms |
+
+- **Observation:** the pass-through baseline showed isolated spikes up to 48.8 ms (44.8 ms before the switch) while its p95 stayed at 1.1 ms. Their source (relay, broker or Docker Desktop scheduling) was not isolated; this is listed as a limitation. The per-message data stay in `experiments/results/` (not committed) and can be shared on request.
+- **End-to-end check (2026-12-04, `main` at PR #8 with all seven services):** an observer in the Docker network recorded `twin/state` while `fault_injection` set the levels.
+
+| Setting | Duration | Telemetry lost | Twin `missed_messages` | Twin `sync_lag_ms` mean / p95 / max / min |
+|---|---|---|---|---|
+| Normal (0, 0, 0 %) | 120 s | 0 of 119 | 0 | 2.5 / 3 / 3 / 2 ms |
+| N1 (200, 50, 5 %) | 300 s | 21 of 299 (7.02 %, within 5 ± 3.78) | 21 | 203.8 / 247 / 270 / 154 ms |
+
+  The twin counted exactly the messages that the relay dropped, and the control loop kept switching the pump under N1. The N1 maximum of 270 ms includes the broker hop from the relay to the twin; the relay's own bound in the validation above is 250 + 20 ms.
+
+## D-023 – Network scenario set v2: every fault scenario at two network levels, paired seeds
+
+- **Context:** The proposal promises experiments under normal and degraded network conditions, Phase 5 asks for a matrix of network levels and fault types, and D-021 sets a detection target under network level N1 for all three fault types. The first plan (two fault-free network scenarios and one leak scenario) could not measure that target.
+- **Decision (proposed by A):** Scenario set v2 adds every v1 scenario at two network levels. Only the `network` block and the `fault_id` prefix differ from the base scenario; fault events, magnitudes and durations are identical. Set v1 is not changed.
+
+| Level | `delay_ms` | `jitter_ms` | `loss_pct` | Scenarios | Files |
+|---|---|---|---|---|---|
+| Normal (v1) | 0 | 0 | 0 | S0, S1, S2, S3 | `s*_*.yaml` |
+| N1 | 200 | 50 | 5.0 | N1-S0, N1-S1, N1-S2, N1-S3 | `n1_s*_*.yaml` |
+| N2 | 500 | 150 | 10.0 | N2-S0, N2-S1, N2-S2, N2-S3 | `n2_s*_*.yaml` |
+
+- **Paired seeds:** A network variant uses the same calibration and evaluation seeds as its base scenario (for example N1-S1 and N2-S1 use the seeds of S1). The same seed gives the same outflow variation and sensor noise and places the fault in the same phase of the control cycle, so the difference between paired runs is caused by the network (paired comparison). This amends D-016: a seed may appear in several scenarios only with the same role (calibration or evaluation) and the same fault events and duration. `python -m fault_injection --validate` checks this rule for the whole folder.
+- **Rationale for the levels:** Both levels keep the delay plus jitter below the 1 s telemetry period, so messages cannot overtake each other and each message's synchronization lag stays measurable. N1 is a moderately degraded link; N2 is a strongly degraded link with half a telemetry period of mean delay. For comparison, [A1] measured a median latency of 44 ms with isolated peaks of 923 ms on a real cloud MQTT path. The levels are engineering choices for the experiment, not values taken from a standard.
+- **Effort:** Evaluation runs (5 seeds) take about 6.4 h per network level (4600 s per seed), 12.8 h for N1 and N2 together, in addition to the v1 runs. Calibration runs of the network variants are optional; they are needed only if Role B tunes network-specific behaviour.
+- **Alternatives considered:** (a) separate delay-only and loss-only levels (separates the two effects, but doubles the matrix; can be added later as new files); (b) new, unique seeds for the variants (keeps D-016 unchanged, but mixes the network effect with seed-to-seed variation); (c) only the fault-free scenarios and one leak scenario under degradation (cannot measure the D-021 target).
+- **Consequences:** 8 new scenario files. Set v2 is frozen like v1 once accepted. The experiment runner (open issue 11) must start the simulator and the relay with the run seed. Accepted by A, B and C on 2026-12-04, including the amendment of D-016. C noted that the evaluation runs exceed 13 h in total, so the experiment runner must work unattended (open issue 11).
+
+## D-024 – Experiment runner: fresh services per run, seed check, run manifest
+
+- **Context:** Open issue 11: each evaluation run must use its own seed in the simulator and the relay, and the 60 evaluation runs take about 19 h (5 seeds × 4600 s per network level, three levels, D-023), so they must run unattended. InfluxDB stores the data without a run tag, and services such as the twin and the control loop keep state between runs.
+- **Decision (proposed by A):** A host-side runner in `experiments/runner/` executes the runs of a batch one after another:
+  - Before each run the retained `network/config` is cleared, `network_impairment`, `twin` and `control` are recreated with `RANDOM_SEED=<seed>`, then `simulator`. Every run therefore starts at `initial_level_m` with fresh twin and control state; Mosquitto, InfluxDB and `influx_writer` keep running.
+  - The runner reads the environment of the simulator and relay containers and does not start a run whose seed was not applied.
+  - `fault_injection` replays the scenario; a run is `ok` only if it exits with code 0 and lasted at least `duration_s`.
+  - Every attempt appends a row to `experiments/results/<batch>/manifest.csv` with the run ID, the selection, the scenario settings, the wall-clock window and the status. Metric scripts use only rows with `status = ok`; scenario time `t = 0` is the `network/config` message from `fault_injection`, fault times come from `faults/events` (D-007).
+  - Rerunning the same command resumes a batch; the batch stops after three failed runs in a row; on Windows the runner keeps the host awake.
+- **Rationale:** Recreating the stateful services makes the runs independent of each other, so the 5 evaluation runs per scenario can be treated as repetitions. The seed check turns a silent configuration error (all runs with the default seed `42`) into a failed run. A manifest with time windows separates the runs without changing the InfluxDB data model (D-019).
+- **Alternatives considered:** (a) a `run_id` tag written by `influx_writer` (changes D-019 and the contract, and the writer would have to learn the current run); (b) one long run with all scenarios after each other (twin and control state would carry over, and one failure would invalidate the whole batch); (c) running the runner in a container with the Docker socket mounted (more setup on Windows, no gain for a single host).
+- **Limitations:** The simulator starts a few seconds before `fault_injection`, and this offset varies from run to run, so a seed fixes the random sequences but not their exact alignment with scenario time. The pairing of D-023 therefore holds statistically, not sample by sample.
+- **Consequences:** Requires `RANDOM_SEED: ${RANDOM_SEED:-}` in the `environment` of `simulator` and `network_impairment` in `docker-compose.yml` (C, open issue 13); without a value the services fall back to `simulation.random_seed` as before. The metric scripts (C) select data by the manifest windows. Requires acceptance by C.
+
+## D-025 – Twin state correction: scalar Kalman filter with pump-switch timing
+
+- **Context:** In Phase 1 the twin set its estimate to the measurement (`level_est = level_measured`). The estimate therefore carried the full sensor noise (5 mm), and the residual carried the noise of two measurements (σ ≈ √2 · 5 mm; noted by A in the PR #6 review). A fault such as a leak was also absorbed into the estimate at every step, so it appeared in the residual only with its per-step size (about 2 mm against about 7 mm of noise). *(D-024 is the experiment runner of Role A.)*
 - **Alternatives:**
 
 | Option | Description | Advantages | Disadvantages |
@@ -207,4 +308,3 @@
   - During an unmodelled fault the estimate follows the model, so it drifts away from the true level (about 5 cm during the S1 leak) while the residual grows. This is intended: the residual becomes the fault signal for Phase 3. State error is evaluated in fault-free runs only (D-021).
   - A pump command that reaches the simulator after its next step (delay above about 1 s) is applied one step later than the twin assumes; this affects only the Phase 4 runs with large delays and is reported as a limitation.
   - References: [B3] Kalman (1960) for the filter; [B6] Sayghe et al. (2026) for a Kalman-corrected twin of a water process whose innovation residual drives detection.
-
