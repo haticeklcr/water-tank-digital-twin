@@ -23,7 +23,7 @@ The dashboard only subscribes; it publishes nothing. The broker address comes fr
 |---|---|
 | `flows.json` | The flow; source of truth in the repository |
 | `Dockerfile` | Official image `nodered/node-red:5.0.9-24` plus the dashboard package |
-| `package.json`, `package-lock.json` | Pinned Node-RED and dashboard versions; `npm ci` installs exactly the locked versions with their integrity hashes (D-017 equivalent for npm) |
+| `package.json`, `package-lock.json` | Pinned Node-RED and dashboard versions; `npm ci` installs exactly the locked versions with their integrity hashes (D-017 equivalent for npm). Install scripts are disabled (`--ignore-scripts`); none of the locked packages needs one. The copied files stay owned by root, and the container runs as the unprivileged user `node-red` |
 
 In the container, `./nodered` is mounted at `/flows` and Node-RED reads and writes `/flows/flows.json`. Runtime files (settings, context) live in the named volume `nodered-data` and are not part of the repository.
 
