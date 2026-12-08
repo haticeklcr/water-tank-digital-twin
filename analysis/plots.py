@@ -48,6 +48,7 @@ STATE_ERROR_FLOOR_MM = 0.1
 OVERFLOW_LIMIT_M = 1.8
 DRY_RUN_LIMIT_M = 0.2
 RAISED = "RAISED"
+NETWORK_LEVEL = "Network level"
 
 matplotlib.rcParams.update(
     {
@@ -239,7 +240,7 @@ def plot_detection_times(times: dict[str, dict[str, list[float]]], out: Path) ->
         levels = _levels_present(times[kind])
         _boxes(ax, [times[kind][level] for level in levels], levels)
         ax.set_title(FAULT_LABELS[kind])
-        ax.set_xlabel("Network level")
+        ax.set_xlabel(NETWORK_LEVEL)
         ax.set_ylim(bottom=0)
     axes[0][0].set_ylabel("Detection time (s)")
     fig.tight_layout()
@@ -262,7 +263,7 @@ def plot_sync_lag(lags: dict[str, list[float]], out: Path) -> Path | None:
     ax.set_xlabel("Synchronization lag (ms, log scale; values < 1 ms drawn at 1 ms)")
     ax.set_ylabel("Share of twin updates")
     ax.set_ylim(0, 1.02)
-    ax.legend(title="Network level", loc="lower right")
+    ax.legend(title=NETWORK_LEVEL, loc="lower right")
     fig.tight_layout()
     return save(fig, out / "sync_lag_cdf.png")
 
@@ -279,7 +280,7 @@ def plot_message_loss(losses: dict[str, list[float]], configured: dict[str, floa
             ax.hlines(configured[level], index - 0.35, index + 0.35, colors="black", linestyles="--", linewidth=1)
     ax.plot([], [], "k--", linewidth=1, label="Configured loss")
     ax.legend(loc="upper left")
-    ax.set_xlabel("Network level")
+    ax.set_xlabel(NETWORK_LEVEL)
     ax.set_ylabel("Message loss per run (%)")
     ax.set_ylim(bottom=0)
     fig.tight_layout()
