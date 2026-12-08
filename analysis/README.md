@@ -2,7 +2,7 @@
 
 **Owner:** Role C
 
-Two steps turn a batch of the experiment runner into the numbers of the report: `export_runs.py` copies the data of every run from InfluxDB to CSV files, and `metrics.py` computes the metrics from those files.
+Three steps turn a batch of the experiment runner into the numbers and figures of the report: `export_runs.py` copies the data of every run from InfluxDB to CSV files, `metrics.py` computes the metrics from those files, and `plots.py` draws the figures.
 
 ## Per-run CSV export (`export_runs.py`)
 
@@ -82,6 +82,27 @@ All metrics use the run window from scenario time `t_s = 0` to the scenario `dur
 | Other alerts | `OVERFLOW` and `DRY_RUN` report real limit violations and are counted separately; `limit_alerts_unconfirmed` counts those without the same violation in the ground truth within 10 s. `TELEMETRY_TIMEOUT` alerts are counted separately. `alerts_raised_all` counts every type (target for S0: 0) | `alerts`, `tank_groundtruth` |
 
 Numbers in the report come only from evaluation batches (D-016); calibration and pilot batches are for development.
+
+## Figures (`plots.py`)
+
+Draws the evaluation figures of a batch from its export and metrics. Run it after `metrics.py`:
+
+```powershell
+.venv\Scripts\python.exe analysis\plots.py evaluation_normal-N1-N2
+.venv\Scripts\python.exe analysis\plots.py evaluation_normal-N1-N2 --example-runs eval-S1-211 eval-N2-S3-231
+```
+
+Output in `experiments/results/<batch>/plots/` (PNG, 200 dpi, black and grey only so the figures stay readable in print):
+
+| File | Content | Source |
+|---|---|---|
+| `detection_time.png` | Detection time per run for each fault type and network level (box and single runs); `PUMP_FAILURE` from the first pump `ON` (D-021) | `metrics_detections.csv` |
+| `sync_lag_cdf.png` | Empirical CDF of `sync_lag_ms` of all twin updates per network level, log scale, with the p95 line | `twin_state` |
+| `message_loss.png` | Message loss per run and network level against the configured loss of the network scenario | `metrics_runs.csv`, `manifest.csv` |
+| `state_error.png` | Per-sample state error by scenario and network level (whiskers: min and max) with the S0 targets of D-021 | `tank_groundtruth`, `twin_state` |
+| `example_<run_id>.png` | Time series of one run: true level, measured level, twin estimate, overflow and dry-run limits, injected fault window, raised alerts and pump state | export of that run |
+
+Without `--example-runs`, the first run of S1, S2 and S3 under the normal network is drawn. The figures used in the report are copied to `report/figures/` with the prefix `eval_`.
 
 ## Tests
 
