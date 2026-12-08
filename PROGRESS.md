@@ -117,6 +117,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - `PROGRESS.md`, `DECISIONS.md`, pull request and issue templates
   - Phase 0 pull request #1 approved by B and C and merged
   - Literature review: 10 sources in `report/sections/related_work_A.md` and `report/references.bib` (PR #2; [A6]–[A10] added after the evaluation runs, full text read)
+  - Report draft `report/sections/evaluation_A.md`: experimental environment, run plan, timeline of pilot, calibration and evaluation (73 of 73 runs ok), data collection, data quality and realized impairment, threats to validity of the setup
   - Simulator service: validated config, tank and sensor models with fault hooks, MQTT loop (`tank/telemetry/raw`, `tank/groundtruth`, `pump/command`), 38 unit tests, Docker image
   - Network impairment relay v0 (pass-through), 6 unit tests, Docker image
   - `compose.dev.yml` overlay and service READMEs with a compose snippet for Role C
