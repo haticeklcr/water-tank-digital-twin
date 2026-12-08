@@ -143,18 +143,19 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 - **References added:** 5 / 3, plus 2 verified backups (`report/references.bib`, `report/sections/related_work_A.md`)
 
 ### Role B – Twin & Control (Esma)
-- **Current phase / step:** Phase 3 · Step 3.5 (thresholds frozen on the calibration batch, in review)
+- **Current phase / step:** Phase 6 (report sections); Phases 1–3 work of Role B complete
 - **Done:**
   - Phase 0: `CONTRACT.md` v0.1 reviewed and approved; D-009 (control input) decided
-  - Reviews: PR #3, PR #4, PR #11 and PR #14 approved; D-014, D-016, D-017, D-020, D-021 and D-023 accepted (D-021 with a clarification on alert types for precision)
+  - Reviews: PR #3, PR #4, PR #11, PR #14 and PR #20 approved; D-014, D-016, D-017, D-020, D-021 and D-023 accepted (D-021 with a clarification on alert types for precision)
   - Phase 1 (PR #6, merged): control service (hysteresis on the measured level, one command per switch with retry after 5 s), twin service (Euler prediction, residual, `seq` gap counting, restart detection, `sync_lag_ms`, `twin/state`), shared runtime helpers in `services/common/` (`wt_common`), hash-locked Docker images (D-017), 62 unit tests; SonarCloud findings fixed
   - Phase 2 (PR #13, merged): scalar Kalman correction in the twin (D-025); control ignores duplicate, out-of-order and stale telemetry (> 3 s) and logs telemetry gaps; manual-override limitation documented (issue #12)
   - Phase 3: fault detection in `services/twin/detection.py` (D-027): STUCK_SENSOR, PUMP_FAILURE, LEAK, OVERFLOW, DRY_RUN, TELEMETRY_TIMEOUT on `alerts` (QoS 1) and `health` in `twin/state`; prediction only during a stuck sensor; pump switch aligned to the tank step (correction in D-025); development tool runs the scenario files with network delay; development seeds 1–20 on all 12 scenarios: 0 alerts in S0, 0 of 180 faults missed, detection LEAK ≤ 41.2 s, STUCK_SENSOR ≤ 4.6 s, PUMP_FAILURE ≤ 17.1 s; live Docker check with a stuck sensor (raised after about 4 s, cleared about 10 s after the repair); twin 65, common 9 and control 35 unit tests
-  - Phase 3 · Step 3.5: calibration batch `calibration_normal` replayed offline with `services/twin/dev/calibrate.py`; 12 of 12 runs: 0 missed, 0 unexpected fault alerts, LEAK 38.0 / 39.0 s, STUCK_SENSOR 3.0 s, PUMP_FAILURE 16.0 s; thresholds frozen unchanged with their margins (D-027)
-  - Literature: 12 sources verified (reading notes); `related_work_B.md` in progress
-- **Next:** evaluation batch (A) after this pull request; then check the twin and detection results, `related_work_B.md` and the Role B report sections
+  - Phase 3 · Step 3.5 (PR #21, merged): calibration batch `calibration_normal` replayed offline with `services/twin/dev/calibrate.py`; 12 of 12 runs: 0 missed, 0 unexpected fault alerts, LEAK 38.0 / 39.0 s, STUCK_SENSOR 3.0 s, PUMP_FAILURE 16.0 s; thresholds frozen unchanged with their margins (D-027)
+  - Phase 5: evaluation batch `evaluation_normal-N1-N2` (60 of 60 runs ok, seeds 201–235) checked against D-021 with C's `analysis/metrics.py`; all targets met: S0 state error 0.8 / 3.8 mm (normal), 15 of 15 faults detected at every network level, LEAK mean 38.5–38.6 s (max 40.4 s), STUCK_SENSOR 3.0–3.3 s (max 3.6 s), PUMP_FAILURE 16.0–16.2 s from the first ON (max 17.0 s), 0 false alarms and precision 1.0, sync lag p95 3 ms on the normal network; every DRY_RUN alert in S3 confirmed by the ground truth
+  - Literature (PR #22, merged): `report/sections/related_work_B.md` with 12 verified sources (6 reviewed in detail, 6 as background); 11 entries in the Role B block of `references.bib`, [B9] shared with A
+- **Next:** Role B report sections (twin model and Kalman correction, fault detection, control, results and limitations); presentation and demo with the team
 - **Blocked by:** None
-- **References added:** 0 / 3
+- **References added:** 12 / 3
 
 ### Role C – Infrastructure, Data & Visualization (Ceyda)
 - **Current phase / step:** Phase 3 · dashboard alerts panel; next metric scripts on the exported runs
