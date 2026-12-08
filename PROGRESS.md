@@ -76,7 +76,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | Criterion | Points | Status | Evidence |
 |---|---|---|---|
 | Problem Definition and Objectives | 10 | In progress | Measurable objectives accepted (D-021) |
-| Literature and Technical Background | 15 | In progress | `report/references.bib`: 7 verified entries, all from Role A (5 cited, 2 backup); B and C pending (open issue 10) |
+| Literature and Technical Background | 15 | In progress | `report/references.bib`: 23 verified entries with DOI; Role A 10 cited in `related_work_A.md` (+1 backup), Role B 12 in `related_work_B.md` (PR #22); C pending (open issue 10) |
 | System Design and Methodology | 20 | In progress | `CONTRACT.md`, `DECISIONS.md`; Role A part in `report/sections/design_A.md` (tank, sensor, fault and network models, scenario design; experiment procedure after the pilot run) |
 | Implementation or Reproduction | 25 | In progress | PR #1–#10 merged; all services in `docker-compose.yml`; unit tests: simulator 58, relay 41, fault injection 51, experiment runner 28, influx_writer 34, control 30, twin 24; 12/12 scenario files valid |
 | Experimental Evaluation | 15 | In progress | Scenario sets v1 and v2 with separate calibration and evaluation seeds (D-016, D-023); relay validated live against fixed criteria (D-022); end-to-end check under N1 (D-022) |
@@ -98,7 +98,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 | 7 | Accept D-016, D-017 and D-020 | B | Closed (accepted by B in the PR #4 review) |
 | 8 | Agree on a state error target for the twin (Phase 2 DoD; proposal: MAE < 1 cm, max < 3 cm) | B | Closed (agreed by B in the PR #4 review for S0: MAE < 1 cm, max < 3 cm of `\|h_true − level_est_m\|`; B records the decision in her pull request) |
 | 9 | Agree on measurable objectives: detection time per fault type, detection rate, false alarm rate, synchronization lag (proposal: D-021); fix them before any evaluation run | A, B | Closed (D-021 accepted on 2026-12-04) |
-| 10 | Literature: at least 3 verified references per member, 8–10 in total (current: A 5 + 2 backup, B 0, C 0) | B, C | Open |
+| 10 | Literature: at least 3 verified references per member, 8–10 in total (current: A 10 + 1 backup, B 12, C 0) | C | Open |
 | 11 | Experiment runner: each run must start the simulator and the relay with the run seed (`RANDOM_SEED`) before the scenario is replayed; `fault_injection` only logs the seeds (raised by B in the PR #4 review). The evaluation runs exceed 13 h in total, so the runner must work unattended (C, 2026-12-04) | A, C | Closed (runner in `experiments/runner/`, D-024; pilot run passed on 2026-12-04) |
 | 12 | Accept D-021 (B), D-022 (C) and D-023 (A, B, C; amends D-016) | B, C | Closed (accepted on 2026-12-04) |
 | 13 | Pass `RANDOM_SEED: ${RANDOM_SEED:-}` to `simulator` and `network_impairment` in `docker-compose.yml`, and accept D-024 | C | Closed (PR #15; D-024 accepted on 2026-12-04) |
@@ -116,7 +116,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - `samples/` (8 files) and `tools/mock_publisher.py`
   - `PROGRESS.md`, `DECISIONS.md`, pull request and issue templates
   - Phase 0 pull request #1 approved by B and C and merged
-  - Literature review: 5 sources in `report/sections/related_work_A.md` and `report/references.bib` (PR #2)
+  - Literature review: 10 sources in `report/sections/related_work_A.md` and `report/references.bib` (PR #2; [A6]–[A10] added after the evaluation runs, full text read)
   - Simulator service: validated config, tank and sensor models with fault hooks, MQTT loop (`tank/telemetry/raw`, `tank/groundtruth`, `pump/command`), 38 unit tests, Docker image
   - Network impairment relay v0 (pass-through), 6 unit tests, Docker image
   - `compose.dev.yml` overlay and service READMEs with a compose snippet for Role C
