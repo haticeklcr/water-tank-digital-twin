@@ -157,7 +157,7 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
 - **References added:** 0 / 3
 
 ### Role C – Infrastructure, Data & Visualization (Ceyda)
-- **Current phase / step:** Phase 5 · Step 5.6 (evaluation figures); next references (open issue 10) and the Role C report sections
+- **Current phase / step:** Phase 6 · Step 6.2 (Role C evaluation section); next the architecture and technology stack section
 - **Done:**
   - Phase 0 pull request #1 reviewed and approved; ownership of infrastructure files taken over (D-001)
   - InfluxDB 2.7 added to `docker-compose.yml` with healthcheck and `.env`-based setup (D-018)
@@ -172,10 +172,12 @@ Status values: `Not started` · `In progress` · `Done`. Evidence is a file, com
   - PR #17 merged (per-run CSV export, reviewed by A and B); PR #18 (fault detection, D-027) reviewed and approved, alerts checked against the `influx_writer` mapping
   - Dashboard alerts panel: active alerts with evidence, injected faults (ground truth), alert history, pop-up on `RAISED`; tables reset at the start of each scenario (PR #19 merged)
   - `analysis/metrics.py`: state error, synchronization lag, message loss, threshold violations, detection time, false alarms and precision per run and per scenario and network level, following PROJECT_PROMPT 5.5 and D-021; changed after the reviews of A and B (PR #20 merged)
-  - Evaluation batch `evaluation_normal-N1-N2` (run by A, 60 of 60 runs `ok`): metrics checked against the export; `analysis/plots.py` draws the report figures (detection time, synchronization lag CDF, message loss, state error, example time series of S1–S3); figures in `report/figures/eval_*.png`; 51 unit tests in `analysis`
-- **Next:** at least 3 verified references and `report/sections/related_work_C.md` (open issue 10); report sections on the architecture and technology stack and the evaluation results; Phase 1 integration test; `ruff.toml` (open issue 5); demo rehearsal
+  - Evaluation batch `evaluation_normal-N1-N2` (run by A, 60 of 60 runs `ok`): metrics checked against the export; `analysis/plots.py` draws the report figures (detection time, synchronization lag CDF, message loss, state error, example time series of S1–S3); figures in `report/figures/eval_*.png`; 51 unit tests in `analysis` (PR #25 merged, reviewed by A)
+  - `report/sections/related_work_C.md`: 10 verified references on publish/subscribe and MQTT, Mosquitto, time-series storage, Node-RED prototyping, messaging protocol choice, IoT architecture, container performance and tail latency (PR #27, open issue 10)
+  - `report/sections/evaluation_C.md`: metric definitions, check of every D-021 objective (all met), result tables for state error, detection and alerts, figure list
+- **Next:** report section on the architecture and technology stack; Phase 1 integration test; `ruff.toml` (open issue 5); demo rehearsal
 - **Blocked by:** None
-- **References added:** 0 / 3
+- **References added:** 10 / 3 (PR #27)
 
 ---
 
