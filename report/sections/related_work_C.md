@@ -89,7 +89,7 @@ Simulation, fault injection, network impairment and container reproducibility (R
 - **Problem.** Virtual machines isolate cloud workloads at a performance cost; do Linux containers do better?
 - **Setup.** KVM and Docker 1.0 on a 16-core server, compared with native execution; micro-benchmarks for CPU, memory, network and I/O and two applications. The two-page conference version details MySQL; the full results are in the authors' technical report.
 - **Findings.** Containers and virtual machines add almost no CPU and memory overhead except in extreme cases. Docker stays close to native for MySQL (gap approaching 2 % at high concurrency), while KVM loses more than 40 %. Docker's NAT networking adds overhead that matters for workloads with high packet rates; host networking removes it at the cost of network isolation. With tuning, Docker equals or exceeds KVM in every case tested.
-- **Relevance to our project.** All services run as Docker containers on one host and talk through Docker's bridge network. The paper supports that this adds negligible processing overhead, and our load is far from the high packet rates where NAT overhead matters: under the normal network the end-to-end synchronization lag stayed at 1–3 ms (p95 3 ms). It complements [A9], which covers containers for reproducibility rather than performance.
+- **Relevance to our project.** All services run as Docker containers on one host and talk through Docker's bridge network. The paper supports that this adds negligible processing overhead, and our load is far from the high packet rates where NAT overhead matters: under the normal network the end-to-end synchronization lag had a mean of about 2 ms and a p95 of at most 3 ms. It complements [A9], which covers containers for reproducibility rather than performance.
 
 ### 2.10 [C10] Dean and Barroso (2013) – The tail at scale
 
@@ -135,7 +135,7 @@ The works [C7]–[C10] are not alternatives to our system but support single des
 | Keep-alive detects dead connections, not missing data | [C2] | Application-level `TELEMETRY_TIMEOUT` alert in the twin (D-027) |
 | Mosquitto is an established open-source broker but has no published benchmark | [C3] | Pinned Mosquitto image (D-002); broker latency covered by our own sync-lag measurement (D-022) |
 | Time-series databases offer little stream processing | [C4] | Real-time logic in the services; InfluxDB for history and offline evaluation |
-| InfluxDB writes are slower than PostgreSQL but fast enough at low rates; batching helps | [C5] | Our load is a few points per second; batch writes are a possible improvement for higher rates |
+| InfluxDB writes are slower than PostgreSQL but fast enough at low rates; batching helps | [C5] | Our load is a few points per second; `influx_writer` already writes in batches (up to 500 points or once per second) |
 | Choose a time-series database when retention, time windows and aggregation matter | [C5] | Explicit bucket retention and run-window queries (D-018, `export_runs.py`) |
 | Node-RED speeds up prototyping of monitoring dashboards | [C6] | Node-RED Dashboard 2.0 with the flow kept in the repository (D-026) |
 | Prototyping stacks often leave access control open | [C6], [C7] | Editor without login, no MQTT authentication or TLS, development credentials: listed as security limitations |
