@@ -15,11 +15,13 @@ This project implements a fully software-based IoT system in which a simulated w
 ## Architecture
 
 ```
-Tank Simulator ──telemetry──► [network impairment] ──► Mosquitto ──► Digital Twin ──► twin/state, alerts
-      ▲                                                     │   └──► Control ──► pump/command ──► Tank Simulator
-      │ fault commands                                      │
-Fault Injection ────────────────────────────────────────────┘   └──► InfluxDB writer ──► InfluxDB ──► Node-RED dashboard
+Fault Injection ── faults/control ──► Tank Simulator ── tank/telemetry/raw ──► Network Impairment
+Fault Injection ── network/config ──► Network Impairment ── tank/telemetry ──► Digital Twin, Control
+Control ── pump/command ──► Tank Simulator, Digital Twin
+Digital Twin ── twin/state, alerts ──► Node-RED dashboard (live, read-only)
+All topics ──► InfluxDB writer ──► InfluxDB ──► analysis (export, metrics, plots)
 ```
+Every arrow is an MQTT topic through the Mosquitto broker. The detailed architecture and the reasons for each technology are in `report/sections/architecture_C.md`.
 
 | Component | Technology | Responsibility | Owner |
 |---|---|---|---|
