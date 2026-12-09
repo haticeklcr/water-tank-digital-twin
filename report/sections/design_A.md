@@ -80,7 +80,7 @@ The relay turns the three settings of `network/config` into the fate of each mes
 | Random numbers | One random stream seeded from the run seed, independent of the simulator's streams |
 | Runtime changes | A new retained `network/config` message applies to every following message; an invalid message is logged and ignored |
 
-The relay was validated live against acceptance criteria fixed before the measurement. An observer subscribed to both topics, paired the messages by `seq` and measured the delay as the difference of the two arrival times, so no clock synchronization was needed. In the first run the observer ran on the Windows host; one of 16 checks failed because the host port forwarding added up to about 22 ms of arrival spread, which made one delay sample appear too short. The thresholds were kept and the observer was moved into the Docker network, where all 16 checks passed. Both runs are recorded in D-022.
+The relay was validated live against acceptance criteria fixed before the measurement. An observer subscribed to both topics, paired the messages by `seq` and measured the delay as the difference of the two arrival times, so no clock synchronization was needed. In the first run the observer ran on the Windows host; one of 14 checks failed because the host port forwarding added up to about 22 ms of arrival spread, which made one delay sample appear too short. The thresholds were kept and the observer was moved into the Docker network, where all 14 checks passed. Both runs are recorded in D-022.
 
 | Setting | Messages delivered | Loss | Mean delay above the pass-through baseline | Delay range |
 |---|---|---|---|---|
