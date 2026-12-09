@@ -1,0 +1,25 @@
+# Shared ruff configuration for all Python code in the repository (open issue 5).
+# Run from the repository root:  ruff check .
+# Formatting (`ruff format`) is not enforced; only the lint rules below are checked.
+
+target-version = "py312"
+line-length = 120
+
+# Folders whose packages are first-party for import sorting.
+# Role B services (twin, control, common) keep their local modules in the
+# third-party block, as they are copied flat into /app in the images.
+src = [
+    "analysis",
+    "experiments/runner",
+    "services/fault_injection",
+    "services/influx_writer",
+    "services/network_impairment",
+    "services/simulator",
+    "tools",
+]
+
+extend-exclude = ["nodered", "report"]
+
+[lint]
+# E/W: pycodestyle (PEP 8), F: pyflakes (unused names, undefined names), I: import order.
+select = ["E", "F", "W", "I"]

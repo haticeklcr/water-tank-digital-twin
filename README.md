@@ -167,6 +167,7 @@ Useful options: `--rate <msgs/s>`, `--count <n>`, `--loop`, `--keep-original` (d
 - `main` is protected. All work goes through feature branches named `feature/<a|b|c>-<short-topic>` and pull requests.
 - Every pull request needs at least one approval from another team member.
 - Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`).
+- Python code follows PEP 8, checked with the shared `ruff.toml` at the repository root: `pip install ruff==0.16.9`, then `ruff check .` (and `ruff check --fix .` for import order).
 - Interface changes require an issue and approval from all three members before `CONTRACT.md` is updated.
 
 ## Academic Integrity
