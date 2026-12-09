@@ -23,6 +23,8 @@ flowchart LR
     NI -- tank/telemetry --> DB
     TW -- twin/state, alerts --> DASH[Node-RED dashboard]
     NI -- tank/telemetry --> DASH
+    SIM -- faults/events --> DASH
+    FI -- network/config --> DASH
     DB -- CSV export --> AN[analysis: export, metrics, plots]
 ```
 
@@ -52,7 +54,7 @@ Three design rules follow from the contract and shape the whole architecture:
 
 **Broker (D-002).** The official image `eclipse-mosquitto:2.0` is a widely used open-source broker with command-line clients for inspection [C3]. Its healthcheck subscribes to `$SYS/broker/uptime`, and every other service waits for it with `depends_on: condition: service_healthy`. EMQX and HiveMQ CE were rejected as heavier than needed for one tank. Every service connects with a fixed client ID equal to its service name (D-014). The broker is a single point of failure [C1]; for a single-host prototype this was accepted.
 
-**Measured cost.** The whole path from the simulator through the relay and the broker to the twin added a synchronization lag of 1–3 ms (p95 3 ms) under the normal network in the evaluation (`evaluation_A.md`, Section 5), so the broker does not limit the experiments.
+**Measured cost.** Under the normal network, the whole path from the simulator through the relay and the broker to the twin added a mean synchronization lag of 1.7–2.3 ms per scenario and a p95 of at most 3 ms in the evaluation (`metrics_summary.csv` of the evaluation batch; the p95 is also reported in `evaluation_A.md`, Section 5), so the broker does not limit the experiments.
 
 ## 3. Deployment: Docker Compose
 
@@ -75,7 +77,7 @@ All services are defined in one `docker-compose.yml` and run on one host in the 
 
 **Reproducible images.** All Python images install hash-locked, pre-built wheels only, so a later rebuild installs exactly the same packages (D-017) [A9]; the Node-RED image installs its packages with `npm ci` from a lock file with integrity hashes (D-026). Image tags are pinned (`eclipse-mosquitto:2.0`, `influxdb:2.7`, `nodered/node-red:5.0.9-24`, `python:3.12-slim`). All images built by the team run as non-root users.
 
-**Overhead.** Containers add almost no CPU and memory overhead compared with native execution; Docker's NAT networking only matters at high packet rates [C9]. Our services exchange a few messages per second, and the measured end-to-end lag of 1–3 ms under the normal network includes all container networking.
+**Overhead.** Containers add almost no CPU and memory overhead compared with native execution; Docker's NAT networking only matters at high packet rates [C9]. Our services exchange a few messages per second, and the measured end-to-end lag under the normal network (mean about 2 ms, p95 at most 3 ms) includes all container networking.
 
 **State.** Named volumes keep the broker persistence (`mosquitto-data`), the database (`influxdb-data`, `influxdb-config`) and the Node-RED runtime files (`nodered-data`) across restarts. `docker compose down` keeps them; only `docker compose down -v` deletes the stored data.
 
