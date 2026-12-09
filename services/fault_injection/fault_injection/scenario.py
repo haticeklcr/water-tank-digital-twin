@@ -51,7 +51,10 @@ def _require(condition: bool, message: str) -> None:
 
 
 def _number(value: Any, name: str) -> float:
-    _require(not isinstance(value, bool) and isinstance(value, (int, float)), f"'{name}' must be a number, got {value!r}")
+    _require(
+        not isinstance(value, bool) and isinstance(value, (int, float)),
+        f"'{name}' must be a number, got {value!r}",
+    )
     return float(value)
 
 
@@ -101,7 +104,8 @@ def _check_sequence(events: tuple[ScheduledEvent, ...]) -> None:
         if event.action == "START":
             _require(
                 event.type not in active,
-                f"START of {event.type} '{event.fault_id}' at {event.at_s} s while '{active.get(event.type)}' is active",
+                f"START of {event.type} '{event.fault_id}' at {event.at_s} s "
+                f"while '{active.get(event.type)}' is active",
             )
             active[event.type] = event.fault_id
         else:

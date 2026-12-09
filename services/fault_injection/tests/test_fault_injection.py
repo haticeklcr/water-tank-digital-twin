@@ -52,7 +52,9 @@ def leak_data():
 def make_runner(scenario):
     clock = FakeClock()
     publisher = FakePublisher(clock)
-    runner = ScenarioRunner(scenario, publisher, clock=clock, wall_clock_ms=lambda: int(clock.now * 1000), wait=clock.wait)
+    runner = ScenarioRunner(
+        scenario, publisher, clock=clock, wall_clock_ms=lambda: int(clock.now * 1000), wait=clock.wait
+    )
     return runner, publisher, clock
 
 
